@@ -393,6 +393,19 @@ const networkApi = {
   },
   updateGuide: (id, data) => request(`/guides/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteGuide: (id) => request(`/guides/${id}`, { method: 'DELETE' }),
+  // Fetches a guide (with the auth header, which a plain <video src> can't send)
+  // and returns an object URL the caller plays and later revokes.
+  getGuideBlobUrl: async (id) => {
+    const token = getStoredToken();
+    const res = await fetch(`${BASE}/guides/${id}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || `Request failed: ${res.status}`);
+    }
+    return URL.createObjectURL(await res.blob());
+  },
   downloadGuide: async (id, fallbackFileName) => {
     const token = getStoredToken();
     const res = await fetch(`${BASE}/guides/${id}/download`, {
@@ -745,6 +758,11 @@ const networkApi = {
   // static demo build (demoApi), so callers use optional chaining on
   // api.getMessageSummary where the demo build must not break.
   getMessageSummary: () => request('/messages/summary'),
+  // Push notifications + app-icon badge (not in demoApi - callers check they exist).
+  getNotificationSummary: () => request('/notifications/summary'),
+  getPushConfig: () => request('/push/config'),
+  pushSubscribe: (subscription) => request('/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription }) }),
+  pushUnsubscribe: (endpoint) => request('/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) }),
   getMessageThreads: () => request('/messages/threads'),
   getMessageContacts: (q = '') => request(`/messages/contacts?q=${encodeURIComponent(q)}`),
   getMessageThread: (userId) => request(`/messages/with/${userId}`),

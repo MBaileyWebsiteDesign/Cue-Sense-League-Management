@@ -30,6 +30,7 @@ function fileKindLabel(guide) {
   const name = (guide.originalFileName || '').toLowerCase();
   if (name.endsWith('.pdf')) return 'PDF';
   if (name.endsWith('.doc') || name.endsWith('.docx')) return 'Word';
+  if (name.endsWith('.mp4')) return 'Video';
   return 'File';
 }
 
@@ -74,7 +75,7 @@ function UploadGuideForm({ onUploaded }) {
     e.preventDefault();
     setError('');
     if (!file) {
-      setError('Choose a PDF or Word document to upload.');
+      setError('Choose a PDF, Word document or MP4 video to upload.');
       return;
     }
     if (!GUIDE_ROLES.some((role) => visibility[role])) {
@@ -109,11 +110,11 @@ function UploadGuideForm({ onUploaded }) {
         <textarea className="sx-textarea" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} rows={3} />
       </label>
       <label className="sx-file">
-        <span>File <span className="muted">(PDF or Word document)</span></span>
+        <span>File <span className="muted">(PDF, Word document or MP4 video)</span></span>
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".pdf,.doc,.docx,.mp4,video/mp4,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={onFileChange}
           required
         />
@@ -137,6 +138,22 @@ function GuideRow({ guide, isAdmin, onDownload, onSave, onDelete }) {
   const [deleting, setDeleting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [rowError, setRowError] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [loadingVideo, setLoadingVideo] = useState(false);
+  const isVideo = fileKindLabel(guide) === 'Video';
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+
+  const watch = async () => {
+    setRowError('');
+    setLoadingVideo(true);
+    try {
+      setVideoUrl(await api.getGuideBlobUrl(guide.id));
+    } catch (err) {
+      setRowError(err.message);
+    } finally {
+      setLoadingVideo(false);
+    }
+  };
 
   const dirty = GUIDE_ROLES.some((role) => !!visibility[role] !== !!guide.visibility[role]);
 
@@ -188,7 +205,14 @@ function GuideRow({ guide, isAdmin, onDownload, onSave, onDelete }) {
           </span>
         </span>
       </div>
-      <button type="button" className="btn btn-brand-green cs-btn-block" disabled={downloading} onClick={download}>
+      {isVideo && (videoUrl ? (
+        <video src={videoUrl} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: '70vh', borderRadius: 10, background: '#000', margin: '8px 0' }} />
+      ) : (
+        <button type="button" className="btn btn-brand-green cs-btn-block" style={{ marginBottom: 8 }} disabled={loadingVideo} onClick={watch}>
+          {loadingVideo ? 'Loading video…' : 'Watch video'}
+        </button>
+      ))}
+      <button type="button" className={`btn ${isVideo ? '' : 'btn-brand-green '}cs-btn-block`} disabled={downloading} onClick={download}>
         {downloading ? 'Downloading…' : `Download ${fileKindLabel(guide)}`}
       </button>
 
