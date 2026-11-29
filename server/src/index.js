@@ -9,6 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { readDb, writeDb, resetDb, restoreDb, DATA_DIR } from './db.js';
 import { sendMail, baseUrlFor, escapeHtml, emailHtml, getMailLog, mailSettings } from './mailer.js';
+import { loadVapid, sendWebPush } from './webpush.js';
 import { generateRoundRobin, generateRoundRobinDouble } from './services/roundRobin.js';
 import { buildBracketRounds, buildDoubleElimBracket, RESERVED_SLOT } from './services/bracket.js';
 import { nextRound as adaptiveNextRound } from './services/adaptiveDoubleElim.js';
@@ -1011,11 +1012,10 @@ app.get('/api/users/me/fixtures', requireAuth, asyncRoute((req, res) => {
 // isAwayEntrant/isHomeEntrant's declaration further down - safe because
 // Express only calls this handler once a request arrives, long after every
 // function declaration in the module has been hoisted and is available.
-app.get('/api/users/me/pending-confirmations', requireAuth, asyncRoute((req, res) => {
-  const db = readDb();
-  const playerId = req.auth.user.playerId;
+function pendingConfirmationsFor(db, user) {
+  const playerId = user.playerId;
   const results = [];
-  if (!playerId) return res.json(results);
+  if (!playerId) return results;
 
   for (const f of db.fixtures) {
     const division = db.divisions.find((d) => d.id === f.divisionId);
@@ -1025,7 +1025,7 @@ app.get('/api/users/me/pending-confirmations', requireAuth, asyncRoute((req, res
     // (shouldn't normally happen since scoring itself is also blocked, but an
     // admin could in principle score ahead of release, so this stays
     // consistent rather than relying on that never happening).
-    if (!req.auth.user.isAdmin && !isRoundVisible(division, f.round)) continue;
+    if (!user.isAdmin && !isRoundVisible(division, f.round)) continue;
 
     if (f.legs) {
       const homeTeam = db.teams.find((t) => t.id === f.homeTeamId);
@@ -1075,7 +1075,11 @@ app.get('/api/users/me/pending-confirmations', requireAuth, asyncRoute((req, res
   }
 
   results.sort((a, b) => (a.leagueName || '').localeCompare(b.leagueName || '') || a.round - b.round);
-  res.json(results);
+  return results;
+}
+
+app.get('/api/users/me/pending-confirmations', requireAuth, asyncRoute((req, res) => {
+  res.json(pendingConfirmationsFor(readDb(), req.auth.user));
 }));
 
 // ---------- Leagues ----------
@@ -9095,6 +9099,18 @@ app.post('/api/fixtures/:id/submit-result', requireAuth, asyncRoute((req, res) =
   fixture.resultSubmittedAt = new Date().toISOString();
   fixture.resultSubmittedBy = req.auth.user.id;
   writeDb(db);
+  const resultLabel = `${entrantName(db, division, fixture.homePlayerId)} ${fixture.homeFrameScore}-${fixture.awayFrameScore} ${entrantName(db, division, fixture.awayPlayerId)}`;
+  for (const u of db.users) {
+    if (!u.playerId || u.id === req.auth.user.id) continue;
+    if (!isHomeEntrant(db, division, fixture, u.playerId) && !isAwayEntrant(db, division, fixture, u.playerId)) continue;
+    pushToUser(u.id, {
+      title: 'Result waiting for your confirmation',
+      body: `${resultLabel} - tap to confirm`,
+      url: `/fixtures/${fixture.id}`,
+      tag: `confirm-${fixture.id}`,
+      badgeCount: notificationCounts(db, u).total,
+    });
+  }
   res.json(fixture);
 }));
 
@@ -9533,6 +9549,18 @@ app.post('/api/fixtures/:id/legs/:legNumber/submit-result', requireAuth, asyncRo
   leg.homeConfirmed = false;
   leg.awayConfirmed = false;
   writeDb(db);
+  const legLabel = `${entrantName(db, null, leg.homePlayerId)} ${leg.homeFrameScore}-${leg.awayFrameScore} ${entrantName(db, null, leg.awayPlayerId)}`;
+  for (const u of db.users) {
+    if (!u.playerId || u.id === req.auth.user.id) continue;
+    if (u.playerId !== leg.homePlayerId && u.playerId !== leg.awayPlayerId) continue;
+    pushToUser(u.id, {
+      title: 'Result waiting for your confirmation',
+      body: `${legLabel} - tap to confirm`,
+      url: `/fixtures/${fixture.id}`,
+      tag: `confirm-${fixture.id}-${leg.legNumber}`,
+      badgeCount: notificationCounts(db, u).total,
+    });
+  }
   res.json(fixture);
 }));
 
@@ -11746,7 +11774,99 @@ app.post('/api/messages/with/:userId', requireAuth, asyncRoute((req, res) => {
       html: emailHtml('New message', `<p>Hi ${escapeHtml(other.firstName || 'there')},</p><p><strong>${escapeHtml(from)}</strong> sent you a message on Cue Sense.</p><p><a href="${escapeHtml(link)}" style="display:inline-block;background:#166534;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Read and reply</a></p><p style="color:#555;font-size:13px">You can turn these emails off on the Messages page.</p>`),
     });
   }
+  if (!message.suppressed) {
+    pushToUser(other.id, {
+      title: messageDisplayName(me),
+      body: 'sent you a message',
+      url: `/messages/${me.id}`,
+      tag: `msg-${me.id}`,
+      badgeCount: notificationCounts(db, other).total,
+    });
+  }
   res.status(201).json({ id: message.id, mine: true, body: message.body, createdAt: message.createdAt });
+}));
+
+// ---------- Push notifications + app-icon badge ----------
+// Players opt in per device from the Messages page ("Push notifications").
+// Subscriptions live in db.pushSubscriptions; keys in DATA_DIR/vapid.json.
+const VAPID = loadVapid(DATA_DIR);
+const PUSH_SUBJECT = 'https://app.cuesense.co.uk';
+const MAX_PUSH_DEVICES_PER_USER = 10;
+
+// Unread messages + results waiting for this player's confirmation - the number
+// shown on the app icon and the in-app dot.
+function notificationCounts(db, user) {
+  const blocked = new Set(db.userBlocks.filter((b) => b.blockerUserId === user.id).map((b) => b.blockedUserId));
+  const messages = db.messages.filter(
+    (m) => m.toUserId === user.id && !m.readAt && !m.suppressed && !blocked.has(m.fromUserId)
+  ).length;
+  const confirmations = pendingConfirmationsFor(db, user).length;
+  return { messages, confirmations, total: messages + confirmations };
+}
+
+// Fire-and-forget: never lets a push problem affect the request that caused it.
+async function pushToUser(userId, payload) {
+  try {
+    const subs = (readDb().pushSubscriptions || []).filter((s) => s.userId === userId);
+    if (!subs.length) return;
+    const gone = new Set();
+    await Promise.all(subs.map(async (s) => {
+      try {
+        const status = await sendWebPush(VAPID, s, payload, { subject: PUSH_SUBJECT });
+        if (status === 404 || status === 410) gone.add(s.endpoint);
+      } catch (err) {
+        console.error(`Push send failed: ${err.message}`);
+      }
+    }));
+    if (gone.size) {
+      const db = readDb();
+      db.pushSubscriptions = (db.pushSubscriptions || []).filter((s) => !gone.has(s.endpoint));
+      writeDb(db);
+    }
+  } catch (err) {
+    console.error(`Push failed: ${err.message}`);
+  }
+}
+
+app.get('/api/push/config', requireAuth, (req, res) => res.json({ publicKey: VAPID.publicKey }));
+
+app.get('/api/notifications/summary', requireAuth, asyncRoute((req, res) => {
+  res.json(notificationCounts(readDb(), req.auth.user));
+}));
+
+app.post('/api/push/subscribe', requireAuth, asyncRoute((req, res) => {
+  const sub = req.body?.subscription;
+  const endpoint = sub?.endpoint;
+  const p256dh = sub?.keys?.p256dh;
+  const auth = sub?.keys?.auth;
+  if (typeof endpoint !== 'string' || !/^https:\/\//.test(endpoint) || endpoint.length > 1000
+    || typeof p256dh !== 'string' || typeof auth !== 'string' || p256dh.length > 200 || auth.length > 100) {
+    throw new ApiError(400, 'Invalid push subscription');
+  }
+  const db = readDb();
+  db.pushSubscriptions = db.pushSubscriptions || [];
+  const existing = db.pushSubscriptions.find((s) => s.endpoint === endpoint);
+  if (existing) {
+    existing.userId = req.auth.user.id;
+    existing.keys = { p256dh, auth };
+  } else {
+    db.pushSubscriptions.push({ id: uuid(), userId: req.auth.user.id, endpoint, keys: { p256dh, auth }, createdAt: new Date().toISOString() });
+    const mine = db.pushSubscriptions.filter((s) => s.userId === req.auth.user.id);
+    if (mine.length > MAX_PUSH_DEVICES_PER_USER) {
+      const drop = new Set(mine.slice(0, mine.length - MAX_PUSH_DEVICES_PER_USER).map((s) => s.id));
+      db.pushSubscriptions = db.pushSubscriptions.filter((s) => !drop.has(s.id));
+    }
+  }
+  writeDb(db);
+  res.json({ ok: true });
+}));
+
+app.post('/api/push/unsubscribe', requireAuth, asyncRoute((req, res) => {
+  const endpoint = req.body?.endpoint;
+  const db = readDb();
+  db.pushSubscriptions = (db.pushSubscriptions || []).filter((s) => !(s.endpoint === endpoint && s.userId === req.auth.user.id));
+  writeDb(db);
+  res.json({ ok: true });
 }));
 
 // Per-player switch for the new-message emails (default on).

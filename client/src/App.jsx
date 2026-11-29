@@ -22,6 +22,7 @@ import { AuthProvider, useAuth } from './AuthContext.jsx';
 import { BreadcrumbProvider } from './BreadcrumbContext.jsx';
 import Breadcrumbs from './components/Breadcrumbs.jsx';
 import MessageToast from './components/MessageToast.jsx';
+import NotificationBadge, { NotificationDot } from './components/NotificationBadge.jsx';
 
 // Lazy-loaded: everything below is either admin/captain-only (most visitors
 // are plain players and never touch these) or, for AdminSeasonWizard/
@@ -196,6 +197,7 @@ function HeaderNav() {
       <button
         type="button"
         className="hamburger-btn"
+        style={{ position: 'relative' }}
         aria-label={menuOpen ? 'Close menu' : 'Open menu'}
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen((open) => !open)}
@@ -203,6 +205,7 @@ function HeaderNav() {
         <span />
         <span />
         <span />
+        <NotificationDot style={{ position: 'absolute', top: 2, right: 2 }} />
       </button>
       <span className={`header-accounts${menuOpen ? ' header-accounts-open' : ''}`}>
         {isAdmin && (
@@ -238,6 +241,7 @@ function HeaderNav() {
         {!playerPortalDisabled && (
           <Link to="/account" className="header-link" onClick={closeMenu}>
             Player Portal
+            <NotificationDot style={{ marginLeft: 6 }} />
           </Link>
         )}
         <span className="header-admin">
@@ -347,6 +351,7 @@ function AppShell() {
       </header>
       <StagingBanner />
       <MessageToast />
+      <NotificationBadge />
       <Breadcrumbs />
       <main className={`app-main${adminThemeClass(location.pathname)}`}>
         <Suspense fallback={<p className="muted">Loading…</p>}>

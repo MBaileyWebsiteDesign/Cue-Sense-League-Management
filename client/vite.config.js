@@ -49,6 +49,8 @@ export default defineConfig({
           ],
         },
         workbox: {
+          // Push + notification-click handlers (public/push-sw.js) run inside the generated service worker.
+          importScripts: ['push-sw.js'],
           navigateFallback: '/index.html',
           runtimeCaching: [
             {

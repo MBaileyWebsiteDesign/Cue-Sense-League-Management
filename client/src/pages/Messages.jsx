@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useSetBreadcrumbs } from '../BreadcrumbContext.jsx';
+import { pushSupported, isIos, isInstalledApp, currentSubscription, enablePush, disablePush } from '../push.js';
 
 // Player messaging (private 1-to-1 chat for arranging games). Two views on
 // one component: /messages (inbox + start a new chat + blocked players) and
@@ -65,6 +66,47 @@ function Inbox() {
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [emailAlerts, setEmailAlerts] = useState(null);
+  // Push notifications for this device: { state: 'on' | 'off' | 'blocked' | 'needs-install' | 'unsupported' }, null until checked.
+  const [push, setPush] = useState(null);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  useEffect(() => {
+    if (!api.getPushConfig) return undefined;
+    if (!pushSupported()) {
+      setPush({ state: isIos() && !isInstalledApp() ? 'needs-install' : 'unsupported' });
+      return undefined;
+    }
+    let cancelled = false;
+    currentSubscription().then((sub) => {
+      if (cancelled) return;
+      if (sub && Notification.permission === 'granted') {
+        api.pushSubscribe(sub.toJSON()).catch(() => {});
+        setPush({ state: 'on' });
+      } else {
+        setPush({ state: Notification.permission === 'denied' ? 'blocked' : 'off' });
+      }
+    }).catch(() => { if (!cancelled) setPush({ state: 'unsupported' }); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const togglePush = async () => {
+    setPushBusy(true);
+    setError('');
+    try {
+      if (push.state === 'on') {
+        await disablePush();
+        setPush({ state: 'off' });
+      } else {
+        await enablePush();
+        setPush({ state: 'on' });
+      }
+    } catch (e) {
+      setError(e.message);
+      setPush({ state: Notification.permission === 'denied' ? 'blocked' : 'off' });
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const load = useCallback(() => {
     api.getMessageThreads().then(setThreads).catch((e) => setError(e.message));
@@ -203,6 +245,34 @@ function Inbox() {
           >
             <span />
           </button>
+        </section>
+      )}
+
+      {push && push.state !== 'unsupported' && (
+        <section className="msg-card msg-setting">
+          <span className="msg-setting-text">
+            <strong>Push notifications</strong>
+            <span className="muted">
+              {push.state === 'needs-install'
+                ? 'On iPhone, add Cue Sense to your Home Screen first (Share, then Add to Home Screen), open it from there, then turn this on.'
+                : push.state === 'blocked'
+                  ? 'Notifications are blocked for this site - allow them in your browser or phone settings.'
+                  : 'Notify this device about new messages and results waiting for my confirmation'}
+            </span>
+          </span>
+          {(push.state === 'on' || push.state === 'off') && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={push.state === 'on'}
+              aria-label="Push notifications on this device"
+              className={`cs-switch${push.state === 'on' ? ' cs-switch-on' : ''}`}
+              disabled={pushBusy}
+              onClick={togglePush}
+            >
+              <span />
+            </button>
+          )}
         </section>
       )}
 

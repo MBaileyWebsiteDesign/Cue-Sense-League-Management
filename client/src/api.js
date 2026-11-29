@@ -759,6 +759,11 @@ const networkApi = {
   // static demo build (demoApi), so callers use optional chaining on
   // api.getMessageSummary where the demo build must not break.
   getMessageSummary: () => request('/messages/summary'),
+  // Push notifications + app-icon badge (not in demoApi - callers check they exist).
+  getNotificationSummary: () => request('/notifications/summary'),
+  getPushConfig: () => request('/push/config'),
+  pushSubscribe: (subscription) => request('/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription }) }),
+  pushUnsubscribe: (endpoint) => request('/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) }),
   getMessageThreads: () => request('/messages/threads'),
   getMessageContacts: (q = '') => request(`/messages/contacts?q=${encodeURIComponent(q)}`),
   getMessageThread: (userId) => request(`/messages/with/${userId}`),
