@@ -393,6 +393,19 @@ const networkApi = {
   },
   updateGuide: (id, data) => request(`/guides/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteGuide: (id) => request(`/guides/${id}`, { method: 'DELETE' }),
+  // Fetches a guide (with the auth header, which a plain <video src> can't send)
+  // and returns an object URL the caller plays and later revokes.
+  getGuideBlobUrl: async (id) => {
+    const token = getStoredToken();
+    const res = await fetch(`${BASE}/guides/${id}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || `Request failed: ${res.status}`);
+    }
+    return URL.createObjectURL(await res.blob());
+  },
   downloadGuide: async (id, fallbackFileName) => {
     const token = getStoredToken();
     const res = await fetch(`${BASE}/guides/${id}/download`, {

@@ -5333,6 +5333,8 @@ const GUIDE_EXTENSIONS = {
   '.pdf': 'application/pdf',
   '.doc': 'application/msword',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  // Demo/how-to videos - played in-page on the Guides screen.
+  '.mp4': 'video/mp4',
 };
 
 const guideStorage = multer.diskStorage({
@@ -5353,7 +5355,7 @@ const uploadGuideFile = multer({
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     if (!GUIDE_EXTENSIONS[ext]) {
-      cb(new ApiError(400, 'Only PDF and Word documents (.pdf, .doc, .docx) can be uploaded as a Guide'));
+      cb(new ApiError(400, 'Only PDF, Word (.doc, .docx) or MP4 video (.mp4) files can be uploaded as a Guide'));
       return;
     }
     cb(null, true);
@@ -5422,7 +5424,7 @@ app.post('/api/guides', requireAdmin, uploadGuideFile.single('file'), asyncRoute
     throw new ApiError(status, message);
   };
 
-  if (!req.file) throw new ApiError(400, 'A PDF or Word document is required');
+  if (!req.file) throw new ApiError(400, 'A PDF, Word document or MP4 video is required');
 
   const title = (req.body.title || '').trim();
   if (!title) cleanupAndThrow(400, 'A title is required');
