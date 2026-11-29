@@ -190,6 +190,60 @@ function Inbox() {
         )}
       </section>
 
+      {(emailAlerts !== null || (push && push.state !== 'unsupported')) && (
+        <section className="msg-card">
+          <h2>Alerts</h2>
+          {emailAlerts !== null && (
+            <div className="msg-setting">
+              <span className="msg-setting-text">
+                <strong>Email alerts</strong>
+                <span className="muted">Email me when I get a new message</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!emailAlerts}
+                aria-label="Email me when I get a new message"
+                className={`cs-switch${emailAlerts ? ' cs-switch-on' : ''}`}
+                onClick={() => toggleEmailAlerts(!emailAlerts)}
+              >
+                <span />
+              </button>
+            </div>
+          )}
+          {push && push.state !== 'unsupported' && (
+            <div
+              className="msg-setting"
+              style={emailAlerts !== null ? { marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' } : undefined}
+            >
+              <span className="msg-setting-text">
+                <strong>Push notifications</strong>
+                <span className="muted">
+                  {push.state === 'needs-install'
+                    ? 'On iPhone, add Cue Sense to your Home Screen first (Share, then Add to Home Screen), open it from there, then turn this on.'
+                    : push.state === 'blocked'
+                      ? 'Notifications are blocked for this site - allow them in your browser or phone settings.'
+                      : 'Notify this device about new messages and results waiting for my confirmation'}
+                </span>
+              </span>
+              {(push.state === 'on' || push.state === 'off') && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={push.state === 'on'}
+                  aria-label="Push notifications on this device"
+                  className={`cs-switch${push.state === 'on' ? ' cs-switch-on' : ''}`}
+                  disabled={pushBusy}
+                  onClick={togglePush}
+                >
+                  <span />
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="msg-card">
         <h2>Start a new conversation</h2>
         <input
@@ -228,53 +282,6 @@ function Inbox() {
         )}
         {shownContacts.length > 50 && <p className="muted">Showing the first 50 - refine your search to see more.</p>}
       </section>
-
-      {emailAlerts !== null && (
-        <section className="msg-card msg-setting">
-          <span className="msg-setting-text">
-            <strong>Email alerts</strong>
-            <span className="muted">Email me when I get a new message</span>
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={!!emailAlerts}
-            aria-label="Email me when I get a new message"
-            className={`cs-switch${emailAlerts ? ' cs-switch-on' : ''}`}
-            onClick={() => toggleEmailAlerts(!emailAlerts)}
-          >
-            <span />
-          </button>
-        </section>
-      )}
-
-      {push && push.state !== 'unsupported' && (
-        <section className="msg-card msg-setting">
-          <span className="msg-setting-text">
-            <strong>Push notifications</strong>
-            <span className="muted">
-              {push.state === 'needs-install'
-                ? 'On iPhone, add Cue Sense to your Home Screen first (Share, then Add to Home Screen), open it from there, then turn this on.'
-                : push.state === 'blocked'
-                  ? 'Notifications are blocked for this site - allow them in your browser or phone settings.'
-                  : 'Notify this device about new messages and results waiting for my confirmation'}
-            </span>
-          </span>
-          {(push.state === 'on' || push.state === 'off') && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={push.state === 'on'}
-              aria-label="Push notifications on this device"
-              className={`cs-switch${push.state === 'on' ? ' cs-switch-on' : ''}`}
-              disabled={pushBusy}
-              onClick={togglePush}
-            >
-              <span />
-            </button>
-          )}
-        </section>
-      )}
 
       {blocks.length > 0 && (
         <section className="msg-card">
