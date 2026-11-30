@@ -11805,17 +11805,25 @@ function notificationCounts(db, user) {
 }
 
 // Fire-and-forget: never lets a push problem affect the request that caused it.
+// Returns one result per device ({ host, status } or { host, error }) so the
+// "Send test notification" button can show what the push service answered.
 async function pushToUser(userId, payload) {
+  const results = [];
   try {
     const subs = (readDb().pushSubscriptions || []).filter((s) => s.userId === userId);
-    if (!subs.length) return;
+    if (!subs.length) return results;
     const gone = new Set();
     await Promise.all(subs.map(async (s) => {
+      let host = 'unknown';
+      try { host = new URL(s.endpoint).host; } catch { /* keep unknown */ }
       try {
         const status = await sendWebPush(VAPID, s, payload, { subject: PUSH_SUBJECT });
+        if (status < 200 || status >= 300) console.error(`Push rejected by ${host}: HTTP ${status}`);
         if (status === 404 || status === 410) gone.add(s.endpoint);
+        results.push({ host, status });
       } catch (err) {
-        console.error(`Push send failed: ${err.message}`);
+        console.error(`Push send failed (${host}): ${err.message}`);
+        results.push({ host, error: err.message });
       }
     }));
     if (gone.size) {
@@ -11826,9 +11834,26 @@ async function pushToUser(userId, payload) {
   } catch (err) {
     console.error(`Push failed: ${err.message}`);
   }
+  return results;
 }
 
 app.get('/api/push/config', requireAuth, (req, res) => res.json({ publicKey: VAPID.publicKey }));
+
+// Sends a test push to every device the signed-in user has switched push on for,
+// and reports what each push service answered (201 = accepted for delivery).
+app.post('/api/push/test', requireAuth, (req, res, next) => (async () => {
+  const user = req.auth.user;
+  const devices = (readDb().pushSubscriptions || []).filter((s) => s.userId === user.id).length;
+  if (!devices) return res.json({ devices: 0, results: [] });
+  const results = await pushToUser(user.id, {
+    title: 'Cue Sense test notification',
+    body: 'If you can see this, push notifications are working on this phone.',
+    url: '/messages',
+    tag: 'push-test',
+    badgeCount: notificationCounts(readDb(), user).total,
+  });
+  res.json({ devices, results });
+})().catch(next));
 
 app.get('/api/notifications/summary', requireAuth, asyncRoute((req, res) => {
   res.json(notificationCounts(readDb(), req.auth.user));
