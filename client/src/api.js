@@ -763,6 +763,7 @@ const networkApi = {
   getPushConfig: () => request('/push/config'),
   pushSubscribe: (subscription) => request('/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription }) }),
   pushUnsubscribe: (endpoint) => request('/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) }),
+  pushTest: () => request('/push/test', { method: 'POST', body: JSON.stringify({}) }),
   getMessageThreads: () => request('/messages/threads'),
   getMessageContacts: (q = '') => request(`/messages/contacts?q=${encodeURIComponent(q)}`),
   getMessageThread: (userId) => request(`/messages/with/${userId}`),

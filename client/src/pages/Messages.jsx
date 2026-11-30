@@ -69,6 +69,7 @@ function Inbox() {
   // Push notifications for this device: { state: 'on' | 'off' | 'blocked' | 'needs-install' | 'unsupported' }, null until checked.
   const [push, setPush] = useState(null);
   const [pushBusy, setPushBusy] = useState(false);
+  const [pushTestMsg, setPushTestMsg] = useState('');
 
   useEffect(() => {
     if (!api.getPushConfig) return undefined;
@@ -103,6 +104,27 @@ function Inbox() {
     } catch (e) {
       setError(e.message);
       setPush({ state: Notification.permission === 'denied' ? 'blocked' : 'off' });
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const sendPushTest = async () => {
+    setPushBusy(true);
+    setPushTestMsg('Sending test...');
+    try {
+      const r = await api.pushTest();
+      if (!r.devices) setPushTestMsg('This account has no device registered for push. Switch push off and on again, then retry.');
+      else {
+        const bad = r.results.filter((x) => x.error || x.status < 200 || x.status >= 300);
+        if (r.results.length === 0 || bad.length === r.results.length) {
+          setPushTestMsg(`The push service refused it (${bad.map((x) => `${x.host}: ${x.error || `HTTP ${x.status}`}`).join('; ') || 'no answer'}).`);
+        } else {
+          setPushTestMsg(`Sent to ${r.results.length - bad.length} of ${r.results.length} device(s). It should appear within a few seconds - close the app first to test it properly.${bad.length ? ` Failed: ${bad.map((x) => `${x.host}: ${x.error || `HTTP ${x.status}`}`).join('; ')}` : ''}`);
+        }
+      }
+    } catch (e) {
+      setPushTestMsg(`Test failed: ${e.message}`);
     } finally {
       setPushBusy(false);
     }
@@ -239,6 +261,14 @@ function Inbox() {
                   <span />
                 </button>
               )}
+            </div>
+          )}
+          {push && push.state === 'on' && (
+            <div style={{ marginTop: 12 }}>
+              <button type="button" className="btn" disabled={pushBusy} onClick={sendPushTest}>
+                Send test notification
+              </button>
+              {pushTestMsg && <p className="muted" style={{ marginTop: 8 }}>{pushTestMsg}</p>}
             </div>
           )}
         </section>
