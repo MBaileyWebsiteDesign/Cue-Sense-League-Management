@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { cloneElement, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api.js';
 import {
@@ -704,6 +704,11 @@ function SinglesFixtureView({ fixture, isDoubles, onChange, setError, onOptimist
     : user?.playerId === fixture.awayPlayerId;
   const canReportNoShow = (amHomeEntrant || amAwayEntrant) && ['scheduled', 'in_progress'].includes(fixture.status) && fixture.frames.length === 0;
 
+  // The no-show report lives inside Match tools; if there is no tools card it
+  // still shows on its own so the option is never lost.
+  const claimNoShow = canReportNoShow ? async () => { await api.claimNoShow(fixture.id); onChange(); } : null;
+  const toolsCard = tools && cloneElement(tools, { onClaimNoShow: claimNoShow });
+
   const EntrantName = ({ entrant, id }) => {
     if (!entrant) return 'TBD';
     if (isDoubles) {
@@ -877,7 +882,7 @@ function SinglesFixtureView({ fixture, isDoubles, onChange, setError, onOptimist
 
         {/* Match tools stay above the scoring buttons until a table & venue
             has been saved, then drop below the Frames card. */}
-        {!tableSaved && tools}
+        {!tableSaved && toolsCard}
 
         {/* Paper score card trial (staging): only offered while the match has no
             frames yet; the digital version is reviewed before anything is
@@ -1017,21 +1022,22 @@ function SinglesFixtureView({ fixture, isDoubles, onChange, setError, onOptimist
         )}
       </section>
 
-      {tableSaved && tools}
+      {tableSaved && toolsCard}
 
-      {canReportNoShow && <ProblemWithMatch onClaim={async () => { await api.claimNoShow(fixture.id); onChange(); }} />}
+      {!tools && claimNoShow && <section className="card cs-tools"><ProblemWithMatch onClaim={claimNoShow} /></section>}
     </div>
   );
 }
 
-// "Problem with this match?" - keeps the no-show report out of the way of
-// the scoring buttons (mobile redesign 2026-09-23).
+// "Problem with this match?" - the no-show report, shown as a clear button
+// inside Match tools, above Referee.
 function ProblemWithMatch({ onClaim }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="cs-problem">
-      <button type="button" className="cs-link-btn cs-muted-link" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        Problem with this match?
+    <div className="cs-tools-block cs-problem">
+      <button type="button" className="cs-problem-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span>&#9888; Problem with this match?</span>
+        <span aria-hidden="true">{open ? '\u25B4' : '\u25BE'}</span>
       </button>
       {open && <NoShowClaimButton onClaim={onClaim} />}
     </div>
@@ -1302,7 +1308,7 @@ function RefereePicker({ fixture, onChange, setError }) {
 // table & venue and referee are always on the front; the timer and shot
 // clock fold away. Same API calls as the older LiveMatchControls card, which
 // team fixtures still use.
-function MatchToolsCard({ fixture, isDoubles, onChange, setError }) {
+function MatchToolsCard({ fixture, isDoubles, onChange, setError, onClaimNoShow }) {
   const [now, setNow] = useState(Date.now());
   const [tableNumber, setTableNumber] = useState(fixture.table || '');
   const [venue, setVenue] = useState(fixture.venue || '');
@@ -1399,6 +1405,7 @@ function MatchToolsCard({ fixture, isDoubles, onChange, setError }) {
           )}
         </div>
       )}
+      {onClaimNoShow && <ProblemWithMatch onClaim={onClaimNoShow} />}
       {fixture.canManageReferees && (
         <div className="cs-tools-block">
           <strong>Referee <span className="muted cs-small" style={{ fontWeight: 400 }}>optional – can score this match for you</span></strong>
