@@ -1428,7 +1428,8 @@ button.cs-tile:focus-visible { outline: 2px solid var(--primary); outline-offset
 .cs-link-btn { border: 0; background: none; padding: 4px 0; font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--primary); cursor: pointer; }
 .cs-link-btn:disabled { opacity: 0.5; cursor: default; }
 .cs-muted-link { color: var(--muted); font-weight: 400; text-decoration: underline; }
-.cs-problem { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 8px 0 16px; }
+.cs-problem-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 12px 14px; border: 2px solid #b91c1c; border-radius: 10px; background: #fef2f2; color: #991b1b; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.cs-problem .inline-form { justify-content: center; }
 
 .cs-strip-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .cs-strip { display: flex; flex-wrap: wrap; gap: 5px; }
