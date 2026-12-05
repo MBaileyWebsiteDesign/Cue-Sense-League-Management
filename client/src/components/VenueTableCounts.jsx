@@ -9,6 +9,7 @@ export const VENUE_TABLE_TYPES = [
   { key: 'chinese8', label: 'Chinese 8 ball' },
   { key: 'american', label: 'American pool' },
   { key: 'snooker', label: 'Snooker' },
+  { key: 'bar', label: 'Bar tables' },
 ];
 
 function toForm(counts) {

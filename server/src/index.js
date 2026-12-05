@@ -795,6 +795,9 @@ const VENUE_TABLE_TYPES = [
   { key: 'chinese8', label: 'Chinese 8 ball' },
   { key: 'american', label: 'American pool' },
   { key: 'snooker', label: 'Snooker' },
+  // Bar / dining tables (2026-12-05, Top Spin): bookable like pool tables, but
+  // members-only on the website by default (see routes/tableBookings.js).
+  { key: 'bar', label: 'Bar table' },
 ];
 const VENUE_TABLE_MAX = 100;
 function venueTableCounts(venue) {

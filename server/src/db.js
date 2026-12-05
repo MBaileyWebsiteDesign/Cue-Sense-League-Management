@@ -183,7 +183,7 @@ export function readDb() {
     // Whole numbers, 0 by default; keys must match VENUE_TABLE_TYPES in index.js.
     const tc = venue.tableCounts && typeof venue.tableCounts === 'object' ? venue.tableCounts : {};
     venue.tableCounts = {};
-    for (const key of ['english', 'chinese8', 'american', 'snooker']) {
+    for (const key of ['english', 'chinese8', 'american', 'snooker', 'bar']) {
       const n = Number(tc[key]);
       venue.tableCounts[key] = Number.isInteger(n) && n >= 0 ? n : 0;
     }

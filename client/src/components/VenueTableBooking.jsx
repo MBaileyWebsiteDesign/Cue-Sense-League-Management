@@ -40,7 +40,7 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
 
   const toForm = (st) => ({
     ...st, hours: { ...st.hours },
-    tables: Object.fromEntries((st.tables || []).map((t) => [`${t.type}-${t.number}`, { label: t.label, price: t.price }])),
+    tables: Object.fromEntries((st.tables || []).map((t) => [`${t.type}-${t.number}`, { label: t.label, price: t.price, membersOnly: !!t.membersOnly }])),
     guestEnabled: !!(st.guest && st.guest.enabled),
     guestOrigins: ((st.guest && st.guest.origins) || []).join('\n'),
     guestManageUrl: (st.guest && st.guest.manageUrl) || '',
@@ -82,7 +82,7 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
     try {
       const tables = Object.entries(form.tables).map(([k, v]) => {
         const i = k.lastIndexOf('-');
-        return { type: k.slice(0, i), number: Number(k.slice(i + 1)), label: v.label, price: v.price };
+        return { type: k.slice(0, i), number: Number(k.slice(i + 1)), label: v.label, price: v.price, membersOnly: !!v.membersOnly };
       });
       const r = await tbApi.saveVenueTableBooking(venueId, {
         hours: form.hours, maxMinutes: Number(form.maxMinutes), maxDaysAhead: Number(form.maxDaysAhead), maxActive: Number(form.maxActive),
@@ -185,18 +185,23 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
 
             <details style={{ marginTop: 14 }} open={Object.keys(form.tables).length > 0}>
               <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.95rem' }}>Bookable tables and prices ({Object.keys(form.tables).length || 'all tables, by type'})</summary>
-              <p className="muted vm-small" style={{ margin: '6px 0' }}>Tick the tables customers can book. With none ticked, customers book by table type and every table can be used. Ticked tables get their own name and price, and customers choose the table.</p>
+              <p className="muted vm-small" style={{ margin: '6px 0' }}>Tick the tables customers can book. With none ticked, customers book by table type and every table can be used. Ticked tables get their own name and price, and customers choose the table. Members-only tables (e.g. bar tables) can only be booked by members: in the app, or on the venue's website after signing in.</p>
               {allTables.map((t) => {
                 const on = !!form.tables[t.key];
                 return (
                   <div key={t.key} className="tb-row2" style={{ alignItems: 'center', marginBottom: 4 }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.9rem' }}>
-                      <input type="checkbox" checked={on} onChange={(e) => setTable(t.key, e.target.checked ? { label: t.dflt } : null)}
+                      <input type="checkbox" checked={on} onChange={(e) => setTable(t.key, e.target.checked ? { label: t.dflt, membersOnly: t.type === 'bar' } : null)}
                         style={{ width: 20, height: 20, minHeight: 0, margin: 0, accentColor: 'var(--primary)' }} />
                       {t.dflt}
                     </label>
                     <input className="mm-input" aria-label={`${t.dflt} name`} disabled={!on} maxLength={40} placeholder="Name shown to customers" value={on ? form.tables[t.key].label : ''} onChange={(e) => setTable(t.key, { label: e.target.value })} />
                     <input className="mm-input" aria-label={`${t.dflt} price`} disabled={!on} maxLength={60} placeholder="Price, e.g. £10 per hour" value={on ? form.tables[t.key].price : ''} onChange={(e) => setTable(t.key, { price: e.target.value })} />
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem', opacity: on ? 1 : 0.5 }}>
+                      <input type="checkbox" disabled={!on} checked={on && !!form.tables[t.key].membersOnly} onChange={(e) => setTable(t.key, { membersOnly: e.target.checked })}
+                        style={{ width: 18, height: 18, minHeight: 0, margin: 0, accentColor: 'var(--primary)' }} />
+                      Members only (website guests can't book it)
+                    </label>
                   </div>
                 );
               })}
@@ -244,7 +249,7 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
                 <p className="muted vm-small" style={{ margin: '0 0 8px' }}>{dayLong(day)}{dayData && dayData.hours ? ` · open ${dayData.hours.open}–${dayData.hours.close}` : dayData ? ' · closed for booking' : ''}</p>
                 {dayData && dayData.tables.map((t) => (
                   <div className="tb-table" key={`${t.type}-${t.number}`}>
-                    <h4>{t.label}{t.price ? <span className="muted vm-small"> · {t.price}</span> : null}</h4>
+                    <h4>{t.label}{t.price ? <span className="muted vm-small"> · {t.price}</span> : null}{t.membersOnly ? <span className="muted vm-small"> · Members only</span> : null}</h4>
                     {t.bookings.length === 0 && <span className="muted vm-small">Free all day</span>}
                     {t.bookings.map((b) => (
                       <div key={b.id} className={`tb-bk${b.kind === 'block' ? ' block' : ''}`}>
@@ -301,7 +306,7 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
                   <label style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 0', fontSize: '0.9rem', fontWeight: 600 }}>
                     <input type="checkbox" checked={add.allTables} onChange={(e) => setAdd((a) => ({ ...a, allTables: e.target.checked }))}
                       style={{ width: 22, height: 22, minHeight: 0, margin: 0, accentColor: 'var(--primary)' }} />
-                    <span>Block every table of this type</span>
+                    <span>Block every table of this type ({(info.types.find((t) => t.key === add.type) || {}).label || 'tables'}) at once</span>
                   </label>
                 )}
                 <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} disabled={adding || !add.type || (kind === 'block' && !add.allTables && add.table === '')} onClick={submitAdd}>
