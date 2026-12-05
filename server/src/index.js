@@ -43,6 +43,7 @@ import { registerPlayerBookingRoutes } from './routes/playerBookings.js';
 import { registerBookAllTablesRoute } from './routes/bookAllTables.js';
 import { registerTableBookingRoutes } from './routes/tableBookings.js';
 import { registerVenueFormRoutes } from './routes/venueForms.js';
+import { registerVenueMenuRoutes } from './routes/venueMenu.js';
 import { registerAskTheRefRoutes } from './routes/askTheRef.js';
 import { registerVenueEmailTestRoute, startMembershipExpiryEmailJob, expiryEmailSentAt, expiredEmailSentAt } from './venueEmails.js';
 import { registerLeaguePaymentEmailRoutes } from './leaguePaymentEmail.js';
@@ -3137,6 +3138,8 @@ registerPlayerBookingRoutes(app, {
 // In-app table booking for venues NOT on the Wix booking system (2026-10-26) -
 // see server/src/routes/tableBookings.js.
 registerVenueFormRoutes(app, { requireVenueManager, assertVenueAccess, readDb, writeDb, asyncRoute, uuid });
+// Venue food, drink, stock and offers, plus the public website feed.
+registerVenueMenuRoutes(app, { requireVenueManager, assertVenueAccess, readDb, writeDb, asyncRoute, uuid, recordAudit });
 registerTableBookingRoutes(app, {
   requireAuth,
   requireVenueManager,

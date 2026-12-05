@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import VenueTableCounts from '../components/VenueTableCounts.jsx';
 import VenueTableBooking from '../components/VenueTableBooking.jsx';
 import VenueWebsiteMessages from '../components/VenueWebsiteMessages.jsx';
+import VenueMenu from '../components/VenueMenu.jsx';
 import { VenueMemberView } from './VenueMember.jsx';
 
 // Whether the selected venue runs memberships (venue.membershipEnabled is only
@@ -2028,6 +2029,7 @@ export function VenueSummary() {
                 onApproved={() => setStatusRefresh((n) => n + 1)}
                 onMembershipChange={(id, on) => setVenue((v) => (v && v.id === id ? { ...v, membershipEnabled: on } : v))}
               />
+              <VenueMenu key={`menu-${venue.id}`} venueId={venue.id} />
               <section className="card sx-card vm-panel">
                 <div className="vm-bk-band">
                   <span className="vm-bk-band-title"><h2>Tables</h2></span>
