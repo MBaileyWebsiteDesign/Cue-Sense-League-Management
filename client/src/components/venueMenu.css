@@ -1,0 +1,25 @@
+.vmn-tabs, .vmn-filters, .vmn-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vmn-tabs .btn { flex: 1 1 auto; min-height: 44px; }
+.vmn-add { width: 100%; min-height: 44px; border: 2px dashed var(--primary); }
+.vmn-form { display: flex; flex-direction: column; gap: 10px; border: 2px solid var(--primary); border-radius: 10px; padding: 12px; }
+.vmn-form label, .vm-panel-body > label { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 0.9rem; min-width: 0; }
+.vmn-form input, .vmn-form select, .vmn-form textarea { width: 100%; font-size: 16px; margin: 0; box-sizing: border-box; }
+.vmn-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.vmn-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vmn-form label.vmn-check, .vm-panel-body > label.vmn-check, label.vmn-check { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+.vmn-check input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; margin: 0; flex-shrink: 0; }
+.vmn-pick { border: 1px solid var(--border, #ddd); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow: auto; margin: 0; }
+.vmn-row { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border, #ddd); border-radius: 10px; padding: 10px 12px; }
+.vmn-row-top { display: flex; justify-content: space-between; gap: 10px; }
+.vmn-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.vmn-price { font-weight: 700; font-size: 1.1rem; white-space: nowrap; }
+.vmn-stock { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.vmn-count { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vmn-count > .btn { min-width: 44px; min-height: 44px; font-size: 1.2rem; }
+.vmn-count > span { min-width: 2.5em; text-align: center; font-weight: 700; }
+.vmn-delivery { display: flex; gap: 4px; margin: 0; }
+.vmn-delivery input { width: 64px; margin: 0; font-size: 16px; }
+.vmn-chip { border-radius: 999px; padding: 3px 10px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; background: #e8e8e8; color: #333; }
+.vmn-available, .vmn-live { background: #d9f2e0; color: #11502a; }
+.vmn-low, .vmn-scheduled { background: #fff0c2; color: #6b4b00; }
+.vmn-sold_out { background: #fbdcdc; color: #8a1414; }

@@ -70,6 +70,7 @@ const Guides = lazy(() => import('./pages/Guides.jsx'));
 const AdHocGame = lazy(() => import('./pages/AdHocGame.jsx'));
 const CheckIn = lazy(() => import('./pages/CheckIn.jsx'));
 const VenueMember = lazy(() => import('./pages/VenueMember.jsx'));
+const PublicVenueMenu = lazy(() => import('./pages/PublicVenueMenu.jsx'));
 const BarStaffPortal = lazy(() => import('./pages/BarStaffPortal.jsx'));
 const BarStaffMember = lazy(() => import('./pages/BarStaffMember.jsx'));
 
@@ -528,6 +529,15 @@ export default function App() {
         element={
           <Suspense fallback={null}>
             <PublicDivisionTable />
+          </Suspense>
+        }
+      />
+      {/* Embeddable venue food, drink and offers page for the venue's own website. */}
+      <Route
+        path="/public/venues/:venueId/menu"
+        element={
+          <Suspense fallback={null}>
+            <PublicVenueMenu />
           </Suspense>
         }
       />

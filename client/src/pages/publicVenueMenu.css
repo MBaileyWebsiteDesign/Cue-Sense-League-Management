@@ -1,0 +1,20 @@
+.pvm { max-width: 760px; margin: 0 auto; padding: 12px; color: #14261b; background: #fff; box-sizing: border-box; overflow-wrap: anywhere; }
+.pvm-head { background: #123d24; color: #fff; border-radius: 12px; padding: 14px 16px; border-bottom: 4px solid #d4a72c; }
+.pvm-head h1 { margin: 0; font-size: 1.4rem; color: #fff; }
+.pvm-head span { font-size: 0.8rem; opacity: 0.85; }
+.pvm h2 { font-size: 1.2rem; color: #123d24; border-bottom: 2px solid #d4a72c; padding-bottom: 4px; margin: 20px 0 8px; }
+.pvm h3 { margin: 0; font-size: 1rem; color: #14261b; }
+.pvm h4 { margin: 12px 0 4px; color: #4d5f53; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.05em; }
+.pvm p { margin: 4px 0 0; font-size: 0.9rem; }
+.pvm .pvm-small { font-size: 0.8rem; color: #4d5f53; }
+.pvm-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pvm-price { font-weight: 700; white-space: nowrap; }
+.pvm-price s { font-weight: 400; color: #6a766e; }
+.pvm-item { padding: 10px 0; border-bottom: 1px solid #e3e8e4; }
+.pvm-offer { border: 2px solid #d4a72c; background: #fffaf0; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+.pvm-chip { display: inline-block; margin-top: 6px; border-radius: 999px; padding: 2px 9px; font-size: 0.75rem; font-weight: 700; }
+.pvm-available { background: #d9f2e0; color: #11502a; }
+.pvm-low { background: #fff0c2; color: #6b4b00; }
+.pvm-sold_out { background: #fbdcdc; color: #8a1414; }
+.pvm-gone h3, .pvm-gone .pvm-price { color: #6a766e; }
+.pvm-empty { text-align: center; padding: 40px 12px; }

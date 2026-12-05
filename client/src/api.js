@@ -142,6 +142,17 @@ const networkApi = {
     request(`/venue-manager/table-booking/day?venueId=${encodeURIComponent(venueId)}&day=${encodeURIComponent(day)}`),
   addVenueTableBooking: (body) => request('/venue-manager/table-bookings', { method: 'POST', body: JSON.stringify(body) }),
   cancelVenueTableBooking: (id) => request(`/venue-manager/table-bookings/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  // Venue food, drink, stock and offers - server/src/routes/venueMenu.js
+  getVenueMenu: (venueId) => request(`/venue-manager/menu?venueId=${encodeURIComponent(venueId)}`),
+  setVenueMenuPublished: (venueId, published) => request('/venue-manager/menu/settings', { method: 'POST', body: JSON.stringify({ venueId, published }) }),
+  addVenueMenuItem: (venueId, item) => request('/venue-manager/menu/items', { method: 'POST', body: JSON.stringify({ ...item, venueId }) }),
+  updateVenueMenuItem: (venueId, id, item) => request(`/venue-manager/menu/items/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ ...item, venueId }) }),
+  setVenueMenuStock: (venueId, id, change) => request(`/venue-manager/menu/items/${encodeURIComponent(id)}/stock`, { method: 'POST', body: JSON.stringify({ ...change, venueId }) }),
+  deleteVenueMenuItem: (venueId, id) => request(`/venue-manager/menu/items/${encodeURIComponent(id)}/delete`, { method: 'POST', body: JSON.stringify({ venueId }) }),
+  addVenueMenuOffer: (venueId, offer) => request('/venue-manager/menu/offers', { method: 'POST', body: JSON.stringify({ ...offer, venueId }) }),
+  updateVenueMenuOffer: (venueId, id, offer) => request(`/venue-manager/menu/offers/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ ...offer, venueId }) }),
+  deleteVenueMenuOffer: (venueId, id) => request(`/venue-manager/menu/offers/${encodeURIComponent(id)}/delete`, { method: 'POST', body: JSON.stringify({ venueId }) }),
+  getPublicVenueMenu: (venueId) => request(`/website/venues/${encodeURIComponent(venueId)}/menu`),
   // Venue website forms (enquiry / newsletter / cue care) - server/src/routes/venueForms.js
   getVenueWebsiteMessages: (venueId) => request(`/venue-manager/venue-forms?venueId=${encodeURIComponent(venueId)}`),
   setVenueWebsiteMessageStatus: (id, status) =>
