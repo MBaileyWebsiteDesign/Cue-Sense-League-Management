@@ -19,13 +19,17 @@ export default function Register() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Venue (optional) - the venues already in the system. GET /api/venues/list
+  // Venue (optional) - Top Spin only. GET /api/venues/list
   // is public so it can fill this before an account exists. Venues set to
   // 'approval' send a join request instead of joining straight away.
   const [venues, setVenues] = useState([]);
 
   useEffect(() => {
-    api.listVenuesPublic().then(setVenues).catch(() => {});
+    // Only Top Spin can be picked at sign-up (Matt, 2026-12-05), matched by name like the
+    // server does. Existing players can still add other venues in the Player Portal.
+    api.listVenuesPublic()
+      .then((list) => setVenues(list.filter((v) => /^\s*top\s*spin\b/i.test(v.name || ''))))
+      .catch(() => {});
   }, []);
 
   // Came here from a bar check-in tag (Login passes it along as state.from)? For a Top Spin tag the
