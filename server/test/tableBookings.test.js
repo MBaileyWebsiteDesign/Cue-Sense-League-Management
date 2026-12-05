@@ -7,6 +7,7 @@ const SITE = 'https://topspin.example.co.uk';
 const TYPES = [
   { key: 'english', label: 'English pool' },
   { key: 'chinese8', label: 'Chinese 8 ball' },
+  { key: 'bar', label: 'Bar table' },
 ];
 
 function londonLocalString(date) {
@@ -18,18 +19,23 @@ function londonLocalString(date) {
 // November: UK time = UTC, which is all these tests need.
 const parseLondonLocal = (s) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) ? new Date(`${s}:00Z`) : null);
 
-function harness({ settings = {}, wix = false } = {}) {
+function harness({ settings = {}, wix = false, bar = false } = {}) {
   const handlers = {};
   const reg = (m) => (p, ...fns) => { handlers[`${m} ${p}`] = fns[fns.length - 1]; };
   const app = { get: reg('GET'), post: reg('POST') };
   const venue = {
-    id: 'v1', name: 'Top Spin', tableCounts: { english: 14, chinese8: 1 }, wixBooking: wix ? undefined : false,
+    id: 'v1', name: 'Top Spin', tableCounts: { english: 14, chinese8: 1, ...(bar ? { bar: 3 } : {}) }, wixBooking: wix ? undefined : false,
     tableBooking: {
       enabled: true, maxMinutes: 120, maxDaysAhead: 7, maxActive: 2, bufferMinutes: 5,
       tables: [
         { type: 'english', number: 13, label: 'Table 13', price: '£10 per hour' },
         { type: 'english', number: 1, label: 'Match Table 1', price: '£12 per hour' },
         { type: 'chinese8', number: 1, label: 'Chinese 8 Ball', price: '£10 per hour' },
+        ...(bar ? [
+          { type: 'bar', number: 1, label: 'Bar Table 1', price: 'Free for members' },
+          { type: 'bar', number: 2, label: 'Bar Table 2', price: 'Free for members' },
+          { type: 'bar', number: 3, label: 'Bar Table 3', price: 'Free for members', membersOnly: true },
+        ] : []),
       ],
       payNote: 'Pay at the bar.', policy: 'Please arrive on time.',
       guest: { enabled: true, origins: [SITE], manageUrl: `${SITE}/book.html` },
@@ -38,7 +44,11 @@ function harness({ settings = {}, wix = false } = {}) {
   };
   const db = {
     venues: [venue],
-    users: [{ id: 'u1', firstName: 'Sam', lastName: 'Cue', email: 'sam@example.com', venueMemberships: [{ venueId: 'v1', renewalDate: '2027-01-01' }] }],
+    users: [
+      { id: 'u1', firstName: 'Sam', lastName: 'Cue', email: 'sam@example.com', passwordHash: 'h:secret-pass', venueMemberships: [{ venueId: 'v1', renewalDate: '2027-01-01' }] },
+      { id: 'u2', firstName: 'Ex', lastName: 'Member', email: 'ex@example.com', passwordHash: 'h:secret-pass', venueMemberships: [{ venueId: 'v1', renewalDate: '2026-10-31' }] },
+      { id: 'u3', firstName: 'No', lastName: 'Member', email: 'none@example.com', passwordHash: 'h:secret-pass', venueMemberships: [] },
+    ],
     tableBookings: [],
     auditLog: [],
   };
@@ -56,6 +66,7 @@ function harness({ settings = {}, wix = false } = {}) {
     venueTableCounts: (v) => ({ english: 0, chinese8: 0, ...(v.tableCounts || {}) }),
     VENUE_TABLE_TYPES: TYPES,
     sendMail: (m) => { mails.push(m); return Promise.resolve({ sent: true }); },
+    verifyPassword: (pw, hash) => hash === `h:${pw}`,
     now: () => clock,
   });
   const call = (key, req = {}) => {
@@ -234,4 +245,150 @@ test('guest bookings are rate limited per connection', () => {
   let last;
   for (let i = 0; i < 9; i++) last = h.guestBook({ table: 'english-13', start: `2026-11-0${4 + Math.floor(i / 4)}T${12 + (i % 4) * 2}:00`, minutes: 60, email: `g${i}@example.com` });
   assert.equal(last.error.status, 429);
+});
+
+
+// ---------------- Bar tables: members only (2026-12-05) ----------------
+
+const login = (h, email, password, ip = '1.2.3.4') => h.call('POST /api/public/table-booking/member/login', { ...h.site, ip, body: { email, password } });
+
+test('bar tables are members-only: hidden from website guests and refused if asked for', () => {
+  const h = harness({ bar: true });
+  const info = h.call('GET /api/public/table-booking', h.site).out;
+  assert.deepEqual(info.tables.map((t) => t.label), ['Table 13', 'Match Table 1', 'Chinese 8 Ball']);
+  assert.ok(!info.types.some((t) => t.key === 'bar'));
+  const r = h.guestBook({ table: 'bar-1', start: '2026-11-04T18:00', minutes: 60 });
+  assert.equal(r.error.status, 403);
+  assert.match(r.error.message, /members only/);
+  assert.equal(h.call('GET /api/public/table-booking/availability', { ...h.site, query: { table: 'bar-2', day: '2026-11-04' } }).error.status, 403);
+  assert.equal(h.db.tableBookings.length, 0);
+});
+
+test('a named bar table can be opened to guests by unticking members only', () => {
+  const h = harness({ bar: true });
+  h.db.venues[0].tableBooking.tables.find((t) => t.type === 'bar' && t.number === 1).membersOnly = false;
+  const info = h.call('GET /api/public/table-booking', h.site).out;
+  assert.ok(info.tables.some((t) => t.key === 'bar-1'));
+  assert.equal(h.guestBook({ table: 'bar-1', start: '2026-11-04T18:00', minutes: 60 }).status, 201);
+});
+
+test('members can still book bar tables in the app', () => {
+  const h = harness({ bar: true });
+  const r = h.call('POST /api/users/me/table-bookings', { ...h.member, body: { venueId: 'v1', table: 'bar-2', start: '2026-11-04T19:00', minutes: 120 } });
+  assert.equal(r.error, undefined);
+  assert.equal(r.out.booking.table, 'Bar Table 2');
+});
+
+test('website member sign-in: wrong details, no membership, expired and active', () => {
+  const h = harness({ bar: true });
+  const bad = login(h, 'sam@example.com', 'nope');
+  assert.equal(bad.error.status, 401);
+  assert.match(bad.error.message, /Email or password is incorrect/);
+  assert.equal(login(h, 'nobody@example.com', 'secret-pass').error.status, 401);
+  assert.equal(login(h, '', '').error.status, 400);
+
+  const none = login(h, 'none@example.com', 'secret-pass');
+  assert.equal(none.out.ok, false);
+  assert.equal(none.out.membership.status, 'none');
+  assert.equal(none.out.token, undefined);
+
+  const ex = login(h, 'EX@example.com', 'secret-pass');
+  assert.equal(ex.out.ok, false);
+  assert.equal(ex.out.membership.status, 'expired');
+  assert.equal(ex.out.membership.renewalDate, '2026-10-31');
+  assert.equal(ex.out.member.firstName, 'Ex');
+  assert.equal(ex.out.token, undefined);
+
+  const ok = login(h, 'sam@example.com', 'secret-pass');
+  assert.equal(ok.out.ok, true);
+  assert.equal(ok.out.membership.status, 'active');
+  assert.equal(ok.out.membership.renewalDate, '2027-01-01');
+  assert.ok(ok.out.token.length >= 64);
+});
+
+test('website member sign-in only works from the venue website', () => {
+  const h = harness({ bar: true });
+  const r = h.call('POST /api/public/table-booking/member/login', { headers: { origin: 'https://evil.example' }, body: { email: 'sam@example.com', password: 'secret-pass' } });
+  assert.equal(r.error.status, 403);
+  assert.equal(harness({ bar: true, wix: true }).call('POST /api/public/table-booking/member/login', { headers: { origin: SITE }, body: { email: 'sam@example.com', password: 'secret-pass' } }).error.status, 403);
+});
+
+test('website member sign-in is rate limited after repeated wrong passwords', () => {
+  const h = harness({ bar: true });
+  for (let i = 0; i < 6; i++) assert.equal(login(h, 'sam@example.com', `wrong${i}`, `9.9.9.${i}`).error.status, 401);
+  assert.equal(login(h, 'sam@example.com', 'secret-pass', '9.9.9.99').error.status, 429);
+  h.advance(16 * 60 * 1000);
+  assert.equal(login(h, 'sam@example.com', 'secret-pass', '9.9.9.99').out.ok, true);
+});
+
+test('a signed-in member books a bar table on the website; it counts as their own booking', () => {
+  const h = harness({ bar: true });
+  const { token } = login(h, 'sam@example.com', 'secret-pass').out;
+  const hdr = { headers: { origin: SITE, 'x-member-token': token } };
+  const info = h.call('GET /api/public/table-booking/member', hdr).out;
+  assert.ok(info.tables.some((t) => t.key === 'bar-1' && t.membersOnly));
+  assert.equal(info.member.firstName, 'Sam');
+  const av = h.call('GET /api/public/table-booking/member/availability', { ...hdr, query: { table: 'bar-1', day: '2026-11-04' } });
+  assert.equal(av.error, undefined);
+  assert.ok(av.out.slots.length > 0);
+  const r = h.call('POST /api/public/table-booking/member/bookings', { ...hdr, body: { table: 'bar-1', start: '2026-11-04T19:00', minutes: 120 } });
+  assert.equal(r.error, undefined);
+  assert.equal(r.status, 201);
+  assert.equal(r.out.booking.table, 'Bar Table 1');
+  const b = h.db.tableBookings[0];
+  assert.equal(b.kind, 'player');
+  assert.equal(b.userId, 'u1');
+  assert.equal(h.mails[0].to, 'sam@example.com');
+  const mine = h.call('GET /api/users/me/table-bookings', h.member).out.bookings;
+  assert.equal(mine.length, 1);
+  // Shares the 2-booking limit with the app.
+  assert.equal(h.call('POST /api/public/table-booking/member/bookings', { ...hdr, body: { table: 'bar-2', start: '2026-11-05T19:00', minutes: 60 } }).status, 201);
+  assert.equal(h.call('POST /api/public/table-booking/member/bookings', { ...hdr, body: { table: 'bar-3', start: '2026-11-06T19:00', minutes: 60 } }).error.status, 400);
+});
+
+test('website member routes refuse a missing, wrong or expired token, and log out ends it', () => {
+  const h = harness({ bar: true });
+  assert.equal(h.call('GET /api/public/table-booking/member', h.site).error.status, 401);
+  assert.equal(h.call('GET /api/public/table-booking/member', { headers: { origin: SITE, 'x-member-token': 'abc' } }).error.status, 401);
+  const { token } = login(h, 'sam@example.com', 'secret-pass').out;
+  const hdr = { headers: { origin: SITE, 'x-member-token': token } };
+  assert.equal(h.call('GET /api/public/table-booking/member', { headers: { origin: 'https://evil.example', 'x-member-token': token } }).error.status, 403);
+  assert.equal(h.call('GET /api/public/table-booking/member', hdr).error, undefined);
+  h.call('POST /api/public/table-booking/member/logout', hdr);
+  assert.equal(h.call('GET /api/public/table-booking/member', hdr).error.status, 401);
+  const t2 = login(h, 'sam@example.com', 'secret-pass').out.token;
+  h.advance(2 * 60 * 60 * 1000 + 1);
+  assert.equal(h.call('GET /api/public/table-booking/member', { headers: { origin: SITE, 'x-member-token': t2 } }).error.status, 401);
+});
+
+test('staff can block every bar table at once and see bar tables marked members only', () => {
+  const h = harness({ bar: true });
+  const r = h.call('POST /api/venue-manager/table-bookings', { body: { venueId: 'v1', type: 'bar', start: '2026-11-04T12:00', minutes: 600, kind: 'block', allTables: true, note: 'Private party' }, adminSession: { label: 'Staff' } });
+  assert.equal(r.error, undefined);
+  assert.equal(r.out.count, 3);
+  const one = h.call('POST /api/venue-manager/table-bookings', { body: { venueId: 'v1', type: 'bar', tableNumber: 2, start: '2026-11-05T19:00', minutes: 60, kind: 'walkin', name: 'Walk in' }, adminSession: { label: 'Staff' } });
+  assert.equal(one.out.count, 1);
+  const day = h.call('GET /api/venue-manager/table-booking/day', { query: { venueId: 'v1', day: '2026-11-04' } }).out;
+  const bars = day.tables.filter((t) => t.type === 'bar');
+  assert.equal(bars.length, 3);
+  assert.ok(bars.every((t) => t.membersOnly && t.bookings.length === 1));
+  assert.equal(day.tables.find((t) => t.label === 'Table 13').membersOnly, false);
+  // Signed-in members can't book over the block.
+  const { token } = login(h, 'sam@example.com', 'secret-pass').out;
+  const res = h.call('POST /api/public/table-booking/member/bookings', { headers: { origin: SITE, 'x-member-token': token }, body: { table: 'bar-1', start: '2026-11-04T19:00', minutes: 60 } });
+  assert.equal(res.error.status, 409);
+});
+
+test('settings keep the members-only tick for each named table', () => {
+  const h = harness({ bar: true });
+  const r = h.call('POST /api/venue-manager/venues/:id/table-booking', { params: { id: 'v1' }, adminSession: { label: 'Admin' }, body: { tables: [
+    { type: 'english', number: 13, label: 'Table 13', price: '£10' },
+    { type: 'bar', number: 1, label: 'Bar Table 1', price: '', membersOnly: false },
+    { type: 'bar', number: 2, label: 'Bar Table 2', price: '', membersOnly: true },
+  ] } });
+  assert.equal(r.error, undefined);
+  const t = r.out.settings.tables;
+  assert.equal(t[0].membersOnly, false);
+  assert.equal(t[1].membersOnly, false);
+  assert.equal(t[2].membersOnly, true);
 });

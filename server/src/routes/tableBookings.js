@@ -25,6 +25,12 @@
 // free. settings.bufferMinutes is the changeover gap kept between a customer
 // booking and any other booking on the same table.
 //
+// Members-only tables (Matt, 2026-12-05, for Top Spin's bar tables): a named
+// table can be marked membersOnly. Guests on the website never see or book it;
+// members book it in the app, or on the venue's website after signing in with
+// their Cue Sense account (the /api/public/table-booking/member routes below).
+// Bar tables (type 'bar') are members-only unless a named entry says otherwise.
+//
 // Confirmation emails (MailerSend, same as the rest of the app) go to the
 // customer when they book, move or cancel, and when the venue cancels their
 // booking. No emails go to the venue - bookings show in the Venue portal.
@@ -37,12 +43,13 @@
 //   cancelledAt, cancelledBy }]
 // Per-venue settings: venue.tableBooking = { enabled, hours: { 0..6: { open,
 //   close } | null } (0 = Sunday, UK time), maxMinutes, maxDaysAhead, maxActive,
-//   bufferMinutes, tables: [{ type, number, label, price }], policy, payNote,
+//   bufferMinutes, tables: [{ type, number, label, price, membersOnly }], policy, payNote,
 //   guest: { enabled, origins: [https origin], manageUrl } }.
 import crypto from 'node:crypto';
 import { ApiError } from '../errors.js';
 import { recordAudit } from '../services/auditLog.js';
 import { sendMail as realSendMail, emailHtml, escapeHtml, baseUrlFor } from '../mailer.js';
+import { verifyPassword as realVerifyPassword } from '../userAuth.js';
 
 export const SLOT_MIN = 30;
 const SLOT_MS = SLOT_MIN * 60 * 1000;
@@ -52,6 +59,11 @@ const TIME_RE = /^(?:[01]\d|2[0-3]):(?:00|30)$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const GUEST_RATE = { max: 8, windowMs: 60 * 60 * 1000 };
+// Website member sign-in: tries per connection and per email, and how long a
+// signed-in website session lasts.
+export const MEMBER_LOGIN_RATE = { perIp: 10, perEmail: 6, windowMs: 15 * 60 * 1000 };
+export const MEMBER_SESSION_MS = 2 * 60 * 60 * 1000;
+export const MEMBER_BAD_LOGIN = 'Email or password is incorrect. Please check them and try again.';
 
 function toMin(hhmm) {
   if (hhmm === '24:00') return 1440;
@@ -102,6 +114,7 @@ export function registerTableBookingRoutes(app, {
   venueTableCounts,
   VENUE_TABLE_TYPES,
   sendMail = realSendMail,
+  verifyPassword = realVerifyPassword,
   now: clock = () => Date.now(),
 }) {
   const typeDef = (key) => VENUE_TABLE_TYPES.find((t) => t.key === key) || null;
@@ -125,7 +138,10 @@ export function registerTableBookingRoutes(app, {
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
-    }).map((t) => ({ type: t.type, number: t.number, label: str(t.label, 40) || `${typeDef(t.type).label} ${t.number}`, price: str(t.price, 60) }));
+    }).map((t) => ({
+      type: t.type, number: t.number, label: str(t.label, 40) || `${typeDef(t.type).label} ${t.number}`, price: str(t.price, 60),
+      membersOnly: typeof t.membersOnly === 'boolean' ? t.membersOnly : t.type === 'bar',
+    }));
     const g = raw.guest && typeof raw.guest === 'object' ? raw.guest : {};
     return {
       enabled: raw.enabled === true,
@@ -164,7 +180,22 @@ export function registerTableBookingRoutes(app, {
     if (!named(s)) return all;
     return all.filter((t) => s.tables.some((x) => x.type === t.key)).map((t) => ({ ...t, count: s.tables.filter((x) => x.type === t.key).length }));
   };
-  const customerTables = (s) => s.tables.map((t) => ({ key: tableKey(t.type, t.number), type: t.type, number: t.number, label: t.label, price: t.price }));
+  const customerTables = (s, { guest = false } = {}) => s.tables
+    .filter((t) => !guest || !t.membersOnly)
+    .map((t) => ({ key: tableKey(t.type, t.number), type: t.type, number: t.number, label: t.label, price: t.price, membersOnly: t.membersOnly }));
+  // Guests (website, not signed in) never get members-only tables: named ones
+  // marked membersOnly, or in by-type mode every bar table.
+  const guestMayBook = (s, type, n) => {
+    if (named(s)) { const e = namedEntry(s, type, n); return !!e && !e.membersOnly; }
+    return type !== 'bar';
+  };
+  const guestTypes = (venue, s) => {
+    if (named(s)) {
+      const list = s.tables.filter((t) => !t.membersOnly);
+      return typesFor(venue).filter((t) => list.some((x) => x.type === t.key)).map((t) => ({ ...t, count: list.filter((x) => x.type === t.key).length }));
+    }
+    return typesFor(venue).filter((t) => t.key !== 'bar');
+  };
 
   const activeFor = (db, venueId) => (db.tableBookings || []).filter((b) => b.venueId === venueId && b.status === 'active');
   // buf = changeover minutes kept free either side of the new booking.
@@ -180,7 +211,14 @@ export function registerTableBookingRoutes(app, {
 
   // Tables a customer request may land on: one named table (table=key), or
   // every bookable table of a type.
-  function candidates(venue, s, { table, type }) {
+  function candidates(venue, s, { table, type, guest = false }) {
+    const list = candidatesAll(venue, s, { table, type });
+    if (!guest) return list;
+    const ok = list.filter(([t, n]) => guestMayBook(s, t, n));
+    if (ok.length === 0) throw new ApiError(403, 'That table is for members only. Please sign in with your Cue Sense account to book it.');
+    return ok;
+  }
+  function candidatesAll(venue, s, { table, type }) {
     if (table) {
       const m = /^([a-z0-9]+)-(\d+)$/.exec(String(table));
       const t = m && (named(s) ? namedEntry(s, m[1], Number(m[2])) : null);
@@ -449,7 +487,7 @@ export function registerTableBookingRoutes(app, {
   function moveBooking(db, venue, s, b, body, actor) {
     if (b.status !== 'active') throw new ApiError(400, 'That booking was cancelled.');
     if (Date.parse(b.start) <= clock()) throw new ApiError(400, 'That booking has already started.');
-    const cands = candidates(venue, s, { table: body.table, type: body.type || (named(s) ? undefined : b.type) });
+    const cands = candidates(venue, s, { table: body.table, type: body.type || (named(s) ? undefined : b.type), guest: b.kind === 'guest' });
     const p = placeCustomer(db, venue, s, { cands, start: body.start, minutes: body.minutes, ignoreId: b.id });
     const before = `${labelFor(s, b.type, b.tableNumber)} ${localDay(b.start)} ${localHM(b.start)}`;
     Object.assign(b, { type: p.type, tableNumber: p.number, start: p.startIso, end: p.endIso, movedAt: new Date(clock()).toISOString() });
@@ -525,7 +563,7 @@ export function registerTableBookingRoutes(app, {
     const { venue, s } = guestVenue(req);
     res.json({
       venue: { id: venue.id, name: venue.name },
-      types: customerTypes(venue, s), tables: customerTables(s), days: guestDays(s),
+      types: guestTypes(venue, s), tables: customerTables(s, { guest: true }), days: guestDays(s),
       maxMinutes: s.maxMinutes, maxDaysAhead: s.maxDaysAhead, bufferMinutes: s.bufferMinutes,
       policy: s.policy, payNote: s.payNote,
     });
@@ -533,7 +571,7 @@ export function registerTableBookingRoutes(app, {
 
   app.get('/api/public/table-booking/availability', asyncRoute((req, res) => {
     const { db, venue, s } = guestVenue(req);
-    const cands = candidates(venue, s, { table: req.query.table, type: String(req.query.type || '') });
+    const cands = candidates(venue, s, { table: req.query.table, type: String(req.query.type || ''), guest: true });
     const day = String(req.query.day || '');
     if (!DAY_RE.test(day) || !guestDays(s).includes(day)) throw new ApiError(400, 'That day cannot be booked.');
     const ignore = req.query.booking ? guestBooking(db, venue, req.query.booking, req.query.token).id : undefined;
@@ -550,7 +588,7 @@ export function registerTableBookingRoutes(app, {
     if (name.length < 2) throw new ApiError(400, 'Please enter your name.');
     if (!EMAIL_RE.test(email)) throw new ApiError(400, 'Please enter a valid email address.');
     if ((phone.match(/\d/g) || []).length < 7) throw new ApiError(400, 'Please enter a phone number.');
-    const cands = candidates(venue, s, { table: body.table, type: body.type });
+    const cands = candidates(venue, s, { table: body.table, type: body.type, guest: true });
     const now = clock();
     const active = activeFor(db, venue.id).filter((b) => b.kind === 'guest' && b.guest && b.guest.email === email && Date.parse(b.end) > now);
     if (active.length >= s.maxActive) throw new ApiError(400, `You can have ${s.maxActive} upcoming booking${s.maxActive === 1 ? '' : 's'} at a time. Cancel one to book another.`);
@@ -606,6 +644,149 @@ export function registerTableBookingRoutes(app, {
     writeDb(db);
     emailCustomer(db, 'cancelled', venue, b, req);
     res.json({ ok: true });
+  }));
+
+  // ---------------- Members on the venue's website (signed in) ----------------
+  // A member signs in on the venue's own website with their Cue Sense email and
+  // password (POST .../member/login). Only the venue's listed website addresses
+  // may call these routes. A good sign-in with a live membership returns a
+  // short-lived website token (MEMBER_SESSION_MS) that is only good for these
+  // routes at this venue - not an app login. Tokens live in memory, so a server
+  // restart just means signing in again. Wrong details, no membership and an
+  // expired membership each get their own answer; sign-in tries are rate
+  // limited per connection and per email.
+  const memberSessions = new Map(); // sha(token) -> { userId, venueId, expires }
+  const loginHits = new Map(); // 'ip:..' / 'email:..' -> [ms]
+  function loginRateOk(key, max) {
+    const t = clock();
+    const list = (loginHits.get(key) || []).filter((x) => t - x < MEMBER_LOGIN_RATE.windowMs);
+    loginHits.set(key, list);
+    return list.length < max;
+  }
+  function noteLoginFail(key) {
+    const list = loginHits.get(key) || [];
+    list.push(clock());
+    loginHits.set(key, list);
+  }
+  function siteVenue(req) {
+    const origin = originOf(req);
+    const db = readDb();
+    const venue = origin && db.venues.find((v) => {
+      const st = settingsOf(v);
+      return st.enabled && !wixSiteIdForVenue(v) && st.guest.origins.includes(origin);
+    });
+    if (!venue) throw new ApiError(403, 'Online booking is only available through the venue’s website.');
+    return { db, venue, s: settingsOf(venue) };
+  }
+  const membershipInfo = (user, venue) => {
+    const m = membershipAt(user, venue.id);
+    if (!m) return { status: 'none' };
+    if (venue.membershipEnabled === false) return { status: 'active', renewalDate: null };
+    const renewalDate = m.renewalDate ? String(m.renewalDate).slice(0, 10) : null;
+    return { status: renewalDate && renewalDate >= todayUk(clock()) ? 'active' : 'expired', renewalDate };
+  };
+  function memberSession(req) {
+    const { db, venue, s } = siteVenue(req);
+    const raw = String((req.headers && (req.headers['x-member-token'] || req.headers['X-Member-Token'])) || '');
+    const sess = raw ? memberSessions.get(sha(raw)) : null;
+    if (!sess || sess.venueId !== venue.id || sess.expires <= clock()) {
+      if (sess) memberSessions.delete(sha(raw));
+      throw new ApiError(401, 'Please sign in again.');
+    }
+    const user = db.users.find((u) => u.id === sess.userId);
+    if (!user || user.status === 'suspended') throw new ApiError(401, 'Please sign in again.');
+    const info = membershipInfo(user, venue);
+    if (info.status !== 'active') throw new ApiError(403, 'Your membership is no longer active.');
+    return { db, venue, s, user, info };
+  }
+  const memberOut = (user, info) => ({
+    member: { firstName: user.firstName || '', lastName: user.lastName || '', email: user.email || '' },
+    membership: { status: info.status, renewalDate: info.renewalDate || null },
+  });
+
+  app.post('/api/public/table-booking/member/login', asyncRoute((req, res) => {
+    const { db, venue } = siteVenue(req);
+    const body = req.body || {};
+    const email = str(body.email, 200).toLowerCase();
+    const password = String(body.password == null ? '' : body.password);
+    if (!email || !password) throw new ApiError(400, 'Please enter your email and password.');
+    const ip = String(req.headers['fly-client-ip'] || req.ip || 'unknown');
+    if (!loginRateOk(`ip:${ip}`, MEMBER_LOGIN_RATE.perIp) || !loginRateOk(`email:${email}`, MEMBER_LOGIN_RATE.perEmail)) {
+      throw new ApiError(429, 'Too many sign-in attempts. Please wait 15 minutes and try again, or reset your password in the Cue Sense app.');
+    }
+    const user = db.users.find((u) => String(u.email || '').trim().toLowerCase() === email);
+    if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+      noteLoginFail(`ip:${ip}`);
+      noteLoginFail(`email:${email}`);
+      throw new ApiError(401, MEMBER_BAD_LOGIN);
+    }
+    if (user.status === 'suspended') throw new ApiError(403, 'This account has been suspended. Please speak to the bar.');
+    const info = membershipInfo(user, venue);
+    if (info.status === 'none') {
+      res.json({ ok: false, ...memberOut(user, info), message: `Your Cue Sense account doesn’t have a ${venue.name} membership. You can join at the bar or in the Cue Sense app.` });
+      return;
+    }
+    if (info.status === 'expired') {
+      res.json({ ok: false, ...memberOut(user, info), message: `Your ${venue.name} membership has expired.` });
+      return;
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    const now = clock();
+    for (const [k, v] of memberSessions) if (v.expires <= now) memberSessions.delete(k);
+    memberSessions.set(sha(token), { userId: user.id, venueId: venue.id, expires: now + MEMBER_SESSION_MS });
+    res.json({ ok: true, token, expiresAt: new Date(now + MEMBER_SESSION_MS).toISOString(), ...memberOut(user, info) });
+  }));
+
+  app.post('/api/public/table-booking/member/logout', asyncRoute((req, res) => {
+    const raw = String((req.headers && req.headers['x-member-token']) || '');
+    if (raw) memberSessions.delete(sha(raw));
+    res.json({ ok: true });
+  }));
+
+  app.get('/api/public/table-booking/member', asyncRoute((req, res) => {
+    const { venue, s, user, info } = memberSession(req);
+    res.json({
+      venue: { id: venue.id, name: venue.name },
+      ...memberOut(user, info),
+      tables: customerTables(s), days: bookableDays(user, venue, s),
+      maxMinutes: s.maxMinutes, maxDaysAhead: s.maxDaysAhead, maxActive: s.maxActive, bufferMinutes: s.bufferMinutes,
+      policy: s.policy, payNote: s.payNote,
+    });
+  }));
+
+  app.get('/api/public/table-booking/member/availability', asyncRoute((req, res) => {
+    const { db, venue, s, user } = memberSession(req);
+    const cands = candidates(venue, s, { table: req.query.table, type: String(req.query.type || '') });
+    const day = String(req.query.day || '');
+    if (!DAY_RE.test(day) || !bookableDays(user, venue, s).includes(day)) throw new ApiError(400, 'That day cannot be booked.');
+    res.json({ ...availability(db, venue, s, cands, day, clock()), maxMinutes: s.maxMinutes });
+  }));
+
+  app.post('/api/public/table-booking/member/bookings', asyncRoute((req, res) => {
+    const body = req.body || {};
+    const { db, venue, s, user } = memberSession(req);
+    if (!Array.isArray(db.tableBookings)) db.tableBookings = [];
+    const day = String(body.start || '').slice(0, 10);
+    if (!memberOkOn(user, venue, day)) throw new ApiError(403, 'Your membership ends before that day. Renew it to book this far ahead.');
+    const cands = candidates(venue, s, { table: body.table, type: body.type });
+    const now = clock();
+    const active = activeFor(db, venue.id).filter((b) => b.kind === 'player' && b.userId === user.id && Date.parse(b.end) > now);
+    if (active.length >= s.maxActive) throw new ApiError(400, `You can have ${s.maxActive} upcoming booking${s.maxActive === 1 ? '' : 's'} at a time here. Cancel one in the Cue Sense app to book another.`);
+    const p = placeCustomer(db, venue, s, { cands, start: body.start, minutes: body.minutes });
+    const who = `${user.firstName} ${user.lastName}`.trim();
+    const booking = {
+      id: uuid(), venueId: venue.id, type: p.type, tableNumber: p.number, kind: 'player', userId: user.id,
+      start: p.startIso, end: p.endIso, status: 'active',
+      createdAt: new Date(now).toISOString(), createdBy: `${who} (website)`,
+    };
+    db.tableBookings.push(booking);
+    recordAudit(db, {
+      actor: `${who} (website)`, action: 'venue.table_booking', targetType: 'venue', targetId: venue.id,
+      details: `${who} booked ${labelFor(s, p.type, p.number)} at ${venue.name} from the website (signed in): ${p.day} ${localHM(booking.start)}-${localHM(booking.end)}`,
+    });
+    writeDb(db);
+    emailCustomer(db, 'booked', venue, booking, req);
+    res.status(201).json({ ok: true, booking: shapeMine(db, booking) });
   }));
 
   // ---------------- Venue Manager / Overall Admin / Bar Staff ----------------
@@ -685,7 +866,9 @@ export function registerTableBookingRoutes(app, {
       next.tables = body.tables.map((t) => {
         const n = Number(t && t.number);
         if (!t || !typeDef(t.type) || !Number.isInteger(n) || n < 1 || n > (counts[t.type] || 0)) throw new ApiError(400, 'One of the bookable tables does not exist.');
-        return { type: t.type, number: n, label: str(t.label, 40), price: str(t.price, 60) };
+        const out = { type: t.type, number: n, label: str(t.label, 40), price: str(t.price, 60) };
+        if (typeof t.membersOnly === 'boolean') out.membersOnly = t.membersOnly;
+        return out;
       });
     }
     if (body.policy !== undefined) next.policy = str(body.policy, 2000);
@@ -743,6 +926,7 @@ export function registerTableBookingRoutes(app, {
     const push = (type, n) => tables.push({
       type, number: n, key: tableKey(type, n), label: labelFor(s, type, n),
       price: (namedEntry(s, type, n) || {}).price || '', bookable: !named(s) || !!namedEntry(s, type, n),
+      membersOnly: named(s) ? !!(namedEntry(s, type, n) || {}).membersOnly : type === 'bar',
       bookings: dayBookings.filter((b) => b.type === type && b.tableNumber === n).sort((a, b) => a.start.localeCompare(b.start)).map(shape),
     });
     if (named(s)) {
@@ -828,5 +1012,5 @@ export function registerTableBookingRoutes(app, {
     res.json({ ok: true });
   }));
 
-  return { settingsOf, guestHits };
+  return { settingsOf, guestHits, memberSessions, loginHits };
 }
