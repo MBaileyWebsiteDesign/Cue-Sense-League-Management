@@ -50,6 +50,7 @@ import { registerLeaguePaymentEmailRoutes } from './leaguePaymentEmail.js';
 import { registerTopSpinSingleLeagueRoute } from './routes/registerTopSpinSingleLeague.js';
 import { registerSocialLoginRoutes } from './routes/socialLogin.js';
 import { registerMarketingReviewRoutes } from './routes/marketingReview.js';
+import { registerSocialPostsRoutes } from './routes/socialPosts.js';
 import { registerServerPerformanceRoutes } from './routes/serverPerformance.js';
 import { registerVirtualTrainingRoutes } from './routes/virtualTraining.js';
 import { registerPoolAcademyRoutes } from './routes/poolAcademy.js';
@@ -3149,6 +3150,9 @@ registerPlayerBookingRoutes(app, {
 registerVenueFormRoutes(app, { requireVenueManager, assertVenueAccess, readDb, writeDb, asyncRoute, uuid });
 // Venue food, drink, stock and offers, plus the public website feed.
 registerVenueMenuRoutes(app, { requireVenueManager, assertVenueAccess, readDb, writeDb, asyncRoute, uuid, recordAudit });
+// Social posts for Top Spin (Matt, 2026-12-06): reads and decides the posts in the MBailey planner. Top Spin
+// managers and Overall Admins only; changes only when PLANNER_WRITES=on - see routes/socialPosts.js.
+registerSocialPostsRoutes(app, { requireVenueManager, assertVenueAccess, readDb, writeDb, recordAudit });
 registerTableBookingRoutes(app, {
   requireAuth,
   requireVenueManager,

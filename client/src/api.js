@@ -245,6 +245,21 @@ const networkApi = {
   decideMarketingItem: (id, decision) =>
     request(`/venue-manager/marketing-review/items/${encodeURIComponent(id)}/decision`, { method: 'POST', body: JSON.stringify({ decision }) }),
   setVenueMarketingReview: (id, enabled) => request(`/venues/${id}/marketing-review`, { method: 'POST', body: JSON.stringify({ enabled }) }),
+  // Social posts for Top Spin (Venue Manager only - not in the Bar Staff api below). The server holds the
+  // planner key; the browser only ever talks to these routes. getSocialPhoto fetches with the sign-in token
+  // because an <img> tag can't send it - the page turns the result into a local picture address.
+  getSocialPostsAccess: () => request('/venue-manager/social-posts/access'),
+  getSocialPosts: () => request('/venue-manager/social-posts'),
+  changeSocialPost: (id, change) =>
+    request(`/venue-manager/social-posts/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(change) }),
+  approveAllSocialPosts: (ids) =>
+    request('/venue-manager/social-posts/approve-all', { method: 'POST', body: JSON.stringify({ ids }) }),
+  getSocialPhoto: async (photoPath) => {
+    const token = getStoredToken();
+    const res = await fetch(`${BASE}${photoPath}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error(`Photo unavailable (${res.status})`);
+    return res.blob();
+  },
   streamVenueCheckins: (venueId, opts) => streamCheckins('/venue-manager', venueId, opts),
   getVenueManagerStatus: (venueId) => request(`/venue-manager/status?venueId=${encodeURIComponent(venueId)}`),
   // Today's and future table bookings from the venue's Wix site (read-only;

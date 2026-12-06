@@ -43,6 +43,7 @@ const MembershipManagement = lazy(() => import('./pages/MembershipManagement.jsx
 const VenueManagerPortal = lazy(() => import('./pages/VenueManagerPortal.jsx'));
 const VenueSummary = lazy(() => import('./pages/VenueManagerPortal.jsx').then((m) => ({ default: m.VenueSummary })));
 const MarketingReview = lazy(() => import('./pages/MarketingReview.jsx'));
+const SocialPosts = lazy(() => import('./pages/SocialPosts.jsx'));
 const AdminUsers = lazy(() => import('./pages/AdminUsers.jsx'));
 const AdminUserEdit = lazy(() => import('./pages/AdminUserEdit.jsx'));
 const AdminAuditLog = lazy(() => import('./pages/AdminAuditLog.jsx'));
@@ -387,6 +388,8 @@ function AppShell() {
             <Route path="/venue-manager/summary" element={<RequireVenueManager><VenueSummary /></RequireVenueManager>} />
             <Route path="/venue-manager/players/:userId" element={<RequireVenueManager><VenueMember /></RequireVenueManager>} />
             <Route path="/venue-manager/marketing" element={<RequireVenueManagerOnly><MarketingReview /></RequireVenueManagerOnly>} />
+            {/* Social posts (Top Spin): the server checks the venue on every request; this only keeps other accounts off the page. */}
+            <Route path="/venue-manager/social" element={<RequireVenueManager><SocialPosts /></RequireVenueManager>} />
             <Route path="/bar-staff" element={<RequireBarStaff><BarStaffPortal /></RequireBarStaff>} />
             <Route path="/bar-staff/players/:userId" element={<RequireBarStaff><BarStaffMember /></RequireBarStaff>} />
             {/* Bar NFC tag link - checks the logged-in player in at that venue. */}
