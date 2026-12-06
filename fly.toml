@@ -10,6 +10,10 @@ primary_region = 'lhr'
 
 [env]
   DATA_DIR = '/data'
+  # Social posts (Top Spin): lets approvals and edits through to the real planner. Live app only -
+  # never set this in fly.staging.toml, because staging shows the real Top Spin posts.
+  # The planner key and address are Fly secrets (PLANNER_API_KEY, PLANNER_BASE_URL), never written here.
+  PLANNER_WRITES = 'on'
 
 [[mounts]]
   source = 'pool_league_data'

@@ -1856,6 +1856,13 @@ export default function VenueManagerPortal() {
   const locked = !!(selectedVenue && selectedVenue.subscription && selectedVenue.subscription.locked) && !isAdmin;
   // Marketing review link: the venue's own Venue Manager only, for venues with it switched on.
   const showMarketing = !!(selectedVenue && selectedVenue.marketingReviewEnabled === true && user?.isVenueManager && !isAdmin);
+  // Social posts link (Top Spin only): the server decides whether this account may see it (/social-posts/access).
+  const [socialOn, setSocialOn] = useState(false);
+  useEffect(() => {
+    if (!api.getSocialPostsAccess) return;
+    api.getSocialPostsAccess().then((r) => setSocialOn(!!(r && r.available))).catch(() => setSocialOn(false));
+  }, []);
+  const showSocial = socialOn && !!(selectedVenue && /^\s*top\s*spin\b/i.test(selectedVenue.name || ''));
 
   useEffect(() => {
     api.getMyManagedVenues()
@@ -1952,6 +1959,12 @@ export default function VenueManagerPortal() {
               {showMarketing && (
                 <Link to={`/venue-manager/marketing?venueId=${encodeURIComponent(selectedVenue.id)}`} className="card mk-link">
                   <span>Marketing review</span>
+                  <span aria-hidden="true">›</span>
+                </Link>
+              )}
+              {showSocial && (
+                <Link to="/venue-manager/social" className="card mk-link">
+                  <span>Social posts <span className="muted vm-small mk-link-sub">Check and approve your Facebook and Instagram posts</span></span>
                   <span aria-hidden="true">›</span>
                 </Link>
               )}
