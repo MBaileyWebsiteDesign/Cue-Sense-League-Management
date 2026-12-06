@@ -48,6 +48,7 @@ import { registerAskTheRefRoutes } from './routes/askTheRef.js';
 import { registerVenueEmailTestRoute, startMembershipExpiryEmailJob, expiryEmailSentAt, expiredEmailSentAt } from './venueEmails.js';
 import { registerLeaguePaymentEmailRoutes } from './leaguePaymentEmail.js';
 import { registerTopSpinSingleLeagueRoute } from './routes/registerTopSpinSingleLeague.js';
+import { registerSocialLoginRoutes } from './routes/socialLogin.js';
 import { registerMarketingReviewRoutes } from './routes/marketingReview.js';
 import { registerServerPerformanceRoutes } from './routes/serverPerformance.js';
 import { registerVirtualTrainingRoutes } from './routes/virtualTraining.js';
@@ -347,6 +348,11 @@ registerLeaguePaymentEmailRoutes(app, { requireAnyAdmin, assertLeagueAccess, asy
 registerTopSpinSingleLeagueRoute(app, {
   asyncRoute, ApiError, readDb, writeDb, uuid, verifyPassword, hashPassword, createSessionToken, publicUser,
   createUserAccount, ensureMembership, membershipAt, pendingJoinRequest, recordAudit, userDisplayName, notifyCheckinStreams,
+});
+// Sign in with Google / Microsoft (Matt, 2026-12-06) - see routes/socialLogin.js. Only offered when the provider's keys are set.
+registerSocialLoginRoutes(app, {
+  asyncRoute, ApiError, readDb, writeDb, requireAuth, createUserAccount, hashPassword, createSessionToken, publicUser,
+  recordAudit, userDisplayName, applyProfileFields, baseUrlFor,
 });
 
 // Registering from the Top Spin check-in tag (Matt, 2026-10-15): the tag's link carries the

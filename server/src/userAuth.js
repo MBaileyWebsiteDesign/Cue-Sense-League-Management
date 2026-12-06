@@ -89,7 +89,9 @@ export function publicUser(user) {
   // virtualTrainingAccess, does travel with the account.
   // academy (the Pool Academy progress block) is likewise never sent with the account
   // (GET /api/users/me/academy); the paid flag, academyAccess, does travel.
-  const { passwordHash, virtualTraining, academy, ...rest } = user;
+  // socialIdentities (Google / Microsoft sign-in links) never travel; socialProviders only says which are linked.
+  const { passwordHash, virtualTraining, academy, socialIdentities, ...rest } = user;
+  if (Array.isArray(socialIdentities) && socialIdentities.length) rest.socialProviders = socialIdentities.map((i) => i.provider);
   return rest;
 }
 

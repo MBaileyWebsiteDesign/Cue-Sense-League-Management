@@ -110,3 +110,27 @@
   cursor: pointer;
 }
 body.has-install-bar { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+
+/* Sign in with Google / Microsoft (Matt, 2026-12-06): "or" divider, then one full-width outlined button per provider. */
+.lg-social { margin-top: 14px; }
+.lg-social-or { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; color: var(--muted); font-size: 0.9rem; }
+.lg-social-or::before, .lg-social-or::after { content: ''; flex: 1; height: 1px; background: #d5ddd7; }
+.lg-social-btn {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 8px;
+  padding: 11px 14px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--primary);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--primary);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.lg-social-btn:hover { background: #f1f7f3; }

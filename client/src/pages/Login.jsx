@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import CreateLink from '../components/CreateLink.jsx';
+import SocialLoginButtons, { socialErrorMessage } from '../components/SocialLoginButtons.jsx';
 import './registerPages.css';
 import './loginPage.css';
 
@@ -16,7 +17,8 @@ export default function Login() {
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  // ?social_error=... is set when a Google / Microsoft sign-in comes back unsuccessful (see SocialLoginButtons).
+  const [error, setError] = useState(() => socialErrorMessage(new URLSearchParams(location.search).get('social_error')));
   const [submitting, setSubmitting] = useState(false);
 
   const onSubmit = async (e) => {
@@ -71,6 +73,7 @@ export default function Login() {
         <button className="btn btn-primary rg-submit" type="submit" disabled={submitting}>
           {submitting ? 'Signing in…' : 'Sign In'}
         </button>
+        <SocialLoginButtons returnTo={location.state?.from ? `${location.state.from.pathname || ''}${location.state.from.search || ''}` : ''} />
         <CreateLink variant="button" />
         <p className="lg-login-forgot"><Link to="/forgot-password">Forgot your password?</Link></p>
       </form>

@@ -52,6 +52,9 @@ export default defineConfig({
           // Push + notification-click handlers (public/push-sw.js) run inside the generated service worker.
           importScripts: ['push-sw.js'],
           navigateFallback: '/index.html',
+          // Sign in with Google / Microsoft navigates the whole page to /api/auth/social/... and back; the
+          // service worker must let those reach the server instead of answering with index.html.
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
               urlPattern: /^\/api\/(public|overlay)\//,

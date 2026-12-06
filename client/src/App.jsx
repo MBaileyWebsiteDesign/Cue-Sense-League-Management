@@ -16,6 +16,8 @@ import RegisterTopSpin from './pages/RegisterTopSpin.jsx';
 import RegisterTopSpinSingleLeague from './pages/RegisterTopSpinSingleLeague.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
+import SocialCallback from './pages/SocialCallback.jsx';
+import CompleteProfile from './pages/CompleteProfile.jsx';
 import PlayerPortal from './pages/PlayerPortal.jsx';
 import OpenLeagues from './pages/OpenLeagues.jsx';
 import { AuthProvider, useAuth } from './AuthContext.jsx';
@@ -366,6 +368,8 @@ function AppShell() {
             <Route path="/" element={<RequireLogin><RequirePlayerPortal><PlayerPortal /></RequirePlayerPortal></RequireLogin>} />
             <Route path="/leagues" element={<RequireLogin><LeagueList /></RequireLogin>} />
             <Route path="/login" element={<Login />} />
+            <Route path="/login/social" element={<SocialCallback />} />
+            <Route path="/complete-profile" element={<RequireLogin><CompleteProfile /></RequireLogin>} />
             <Route path="/register" element={<Register />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />

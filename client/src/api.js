@@ -94,6 +94,11 @@ const networkApi = {
     request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
   resetPassword: (token, newPassword) =>
     request(`/auth/reset-password/${token}`, { method: 'POST', body: JSON.stringify({ newPassword }) }),
+  // Sign in with Google / Microsoft (routes/socialLogin.js): which buttons to show, the one-time code swap, and the
+  // optional team-name step after a brand-new social sign-up.
+  socialProviders: () => request('/auth/providers'),
+  socialExchange: (code) => request('/auth/social/exchange', { method: 'POST', body: JSON.stringify({ code }) }),
+  completeProfile: (data) => request('/users/me/complete-profile', { method: 'POST', body: JSON.stringify(data) }),
   getMe: () => request('/users/me'),
   getMyVirtualTraining: () => request('/users/me/virtual-training'),
   adminListVirtualTraining: () => request('/admin/virtual-training/users'),
