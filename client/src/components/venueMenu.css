@@ -23,3 +23,23 @@
 .vmn-available, .vmn-live { background: #d9f2e0; color: #11502a; }
 .vmn-low, .vmn-scheduled { background: #fff0c2; color: #6b4b00; }
 .vmn-sold_out { background: #fbdcdc; color: #8a1414; }
+
+/* Compact item rows (2026-12-06): less scrolling on a phone */
+.vmn-row.vmn-compact { gap: 4px; padding: 4px 10px 8px; }
+.vmn-row.vmn-compact.is-out .vmn-name strong { opacity: 0.6; text-decoration: line-through; }
+.vmn-line { display: flex; align-items: center; gap: 10px; }
+.vmn-main { flex: 1 1 auto; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 2px 0; background: none; border: 0; box-shadow: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.vmn-main .vmn-price { font-size: 1rem; }
+.vmn-switch { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; flex-shrink: 0; min-width: 64px; margin: 0; cursor: pointer; }
+.vmn-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.vmn-slider { position: relative; display: block; width: 44px; height: 24px; border-radius: 999px; background: #c4c4c4; transition: background 0.15s; }
+.vmn-slider::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.vmn-switch input:checked + .vmn-slider { background: var(--primary, #14402a); }
+.vmn-switch input:checked + .vmn-slider::after { transform: translateX(20px); }
+.vmn-switch input:focus-visible + .vmn-slider { outline: 2px solid #d9a521; outline-offset: 2px; }
+.vmn-switch input:disabled + .vmn-slider { opacity: 0.5; }
+.vmn-switch-text { font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.vmn-line2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vmn-more { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border, #ddd); padding-top: 8px; }
+.vmn-group { display: flex; flex-direction: column; gap: 6px; }
+.vmn-group-head { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--primary, #14402a); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
