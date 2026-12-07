@@ -240,11 +240,6 @@ const networkApi = {
 
   // Venue Manager Portal (client/src/pages/VenueManagerPortal.jsx).
   getMyManagedVenues: () => request('/venue-manager/venues'),
-  // Marketing review (Venue Manager only - not in the Bar Staff api below).
-  getMarketingReview: (venueId) => request(`/venue-manager/marketing-review?venueId=${encodeURIComponent(venueId)}`),
-  decideMarketingItem: (id, decision) =>
-    request(`/venue-manager/marketing-review/items/${encodeURIComponent(id)}/decision`, { method: 'POST', body: JSON.stringify({ decision }) }),
-  setVenueMarketingReview: (id, enabled) => request(`/venues/${id}/marketing-review`, { method: 'POST', body: JSON.stringify({ enabled }) }),
   // Social posts for Top Spin (Venue Manager only - not in the Bar Staff api below). The server holds the
   // planner key; the browser only ever talks to these routes. getSocialPhoto fetches with the sign-in token
   // because an <img> tag can't send it - the page turns the result into a local picture address.
