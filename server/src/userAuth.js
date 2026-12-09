@@ -19,6 +19,10 @@ import { readDb, writeDb } from './db.js';
 
 const SESSION_SECRET = process.env.SESSION_SECRET || 'dev-only-secret-change-me';
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+// Accounts that stay signed in until someone presses Log out (e.g. the shared
+// Top Spin bar tablet). Their session token is issued with a ~10 year expiry.
+const NEVER_EXPIRE_EMAILS = new Set(['topspinstaff@gmail.com']);
+const LONG_TOKEN_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 
 export const CLASSIFICATIONS = ['A', 'B', 'C', 'D'];
 
@@ -52,7 +56,12 @@ export function generateTempPassword() {
 }
 
 export function createSessionToken(userId) {
-  const expiresAt = Date.now() + TOKEN_TTL_MS;
+  let ttl = TOKEN_TTL_MS;
+  try {
+    const account = readDb().users.find((u) => u.id === userId);
+    if (account && NEVER_EXPIRE_EMAILS.has(String(account.email || '').trim().toLowerCase())) ttl = LONG_TOKEN_TTL_MS;
+  } catch { /* fall back to the normal 24 hours */ }
+  const expiresAt = Date.now() + ttl;
   const payload = `user.${userId}.${expiresAt}`;
   const payloadB64 = Buffer.from(payload).toString('base64url');
   const signature = sign(payload);
