@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import OnOffFlag from './OnOffFlag.jsx';
 import './venueMenu.css';
 
 // Venue Summary "Food, drink & offers" card (Matt, 2026-12-05): items, prices,
@@ -9,7 +10,7 @@ const KINDS = [['food', 'Food'], ['drink', 'Drinks'], ['other', 'Other']];
 const KIND_LABEL = { food: 'Food', drink: 'Drink', other: 'Other' };
 const STATUS_LABEL = { available: 'Available', low: 'Low stock', sold_out: 'Sold out' };
 const STATE_LABEL = { live: 'Live now', scheduled: 'Scheduled', ended: 'Ended', off: 'Switched off' };
-const PAGE = 10;
+const PAGE = 40;
 const money = (p) => `£${(p / 100).toFixed(2)}`;
 const pounds = (p) => (p == null ? '' : (p / 100).toFixed(2));
 const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -49,7 +50,7 @@ function ItemForm({ item, sections, busy, onSave, onCancel }) {
         <label>Stock<input value={f.stock} onChange={set('stock')} inputMode="numeric" placeholder="Not counted" /></label>
         <label>Low at<input value={f.lowAt} onChange={set('lowAt')} inputMode="numeric" placeholder="Off" /></label>
       </div>
-      <label className="vmn-check"><input type="checkbox" checked={f.showOnWebsite} onChange={set('showOnWebsite')} />Show on website</label>
+      <div className="oo-flags"><OnOffFlag label="Show on website" checked={f.showOnWebsite} onChange={set('showOnWebsite')} /></div>
       <div className="vmn-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save item'}</button>
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
@@ -79,17 +80,66 @@ function OfferForm({ offer, items, busy, onSave, onCancel }) {
       {items.length > 0 && (
         <fieldset className="vmn-pick">
           <legend>Items in this offer (optional)</legend>
-          {items.map((i) => (
-            <label key={i.id} className="vmn-check"><input type="checkbox" checked={f.itemIds.includes(i.id)} onChange={() => toggle(i.id)} />{i.name} ({money(i.price)})</label>
-          ))}
+          <div className="vmn-chips">
+            {items.map((i) => {
+              const on = f.itemIds.includes(i.id);
+              return (
+                <label key={i.id} className={`vmn-pickchip${on ? ' is-on' : ''}`}>
+                  <input type="checkbox" checked={on} onChange={() => toggle(i.id)} /><span>{on ? '\u2713 ' : ''}{i.name} ({money(i.price)})</span>
+                </label>
+              );
+            })}
+          </div>
         </fieldset>
       )}
-      <label className="vmn-check"><input type="checkbox" checked={f.active} onChange={set('active')} />Offer switched on</label>
+      <div className="oo-flags"><OnOffFlag label="Offer switched on" checked={f.active} onChange={set('active')} /></div>
       <div className="vmn-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save offer'}</button>
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
       </div>
     </form>
+  );
+}
+
+// One compact row: name and price, an On sale switch, and +/- when stock is counted.
+function ItemRow({ i, showKind, busy, armed, isOpen, onToggle, onStock, onEdit, onDelete }) {
+  const meta = [showKind ? KIND_LABEL[i.kind] : '', i.section, i.showOnWebsite ? '' : 'hidden from website'].filter(Boolean).join(' \u00b7 ');
+  const counted = i.stock != null;
+  return (
+    <div className={`vmn-row vmn-compact${i.status === 'sold_out' ? ' is-out' : ''}`}>
+      <div className="vmn-line">
+        <button type="button" className="vmn-main" aria-expanded={isOpen} onClick={onToggle}>
+          <span className="vmn-name"><strong>{i.name}</strong>{meta && <span className="muted vm-small">{meta}</span>}</span>
+          <span className="vmn-price">{money(i.price)}</span>
+        </button>
+        <label className="vmn-switch">
+          <input type="checkbox" checked={!i.soldOut} disabled={busy} aria-label={`${i.name} on sale`} onChange={() => onStock({ soldOut: !i.soldOut })} />
+          <span className="vmn-slider" aria-hidden="true" />
+          <span className="vmn-switch-text">{i.soldOut ? 'Sold out' : 'On sale'}</span>
+        </label>
+      </div>
+      {(counted || i.status !== 'available') && (
+        <div className="vmn-line2">
+          {i.status !== 'available' && <span className={`vmn-chip vmn-${i.status}`}>{STATUS_LABEL[i.status]}</span>}
+          {counted && (
+            <span className="vmn-count">
+              <button type="button" className="btn" disabled={busy || i.stock === 0} aria-label={`Take one ${i.name} off stock`} onClick={() => onStock({ delta: -1 })}>−</button>
+              <span aria-label="In stock">{i.stock}</span>
+              <button type="button" className="btn" disabled={busy} aria-label={`Add one ${i.name} to stock`} onClick={() => onStock({ delta: 1 })}>+</button>
+            </span>
+          )}
+        </div>
+      )}
+      {isOpen && (
+        <div className="vmn-more">
+          {counted ? <AddStock busy={busy} name={i.name} onAdd={(n) => onStock({ delta: n })} /> : <span className="muted vm-small">Stock is not counted. Use Edit to start counting.</span>}
+          <div className="vmn-actions">
+            <button type="button" className="btn" onClick={onEdit}>Edit</button>
+            <button type="button" className={armed === i.id ? 'btn btn-danger' : 'btn'} disabled={busy} onClick={onDelete}>{armed === i.id ? 'Tap again to delete' : 'Delete'}</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -102,6 +152,8 @@ export default function VenueMenu({ venueId }) {
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState(null); // null, 'new' or an id
   const [armed, setArmed] = useState(null);
+  const [openId, setOpenId] = useState(null); // row whose Edit / Delete are showing
+  const [closed, setClosed] = useState([]); // groups folded shut
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState('');
   const writes = useRef(0);
@@ -153,7 +205,7 @@ export default function VenueMenu({ venueId }) {
   const pageUrl = `${window.location.origin}/public/venues/${venueId}/menu`;
   const feedUrl = `${window.location.origin}/api/website/venues/${venueId}/menu`;
   const embed = `<iframe src="${pageUrl}" title="Food, drink and offers" style="width:100%;height:900px;border:0"></iframe>`;
-  const switchTab = (t) => { setTab(t); setEditing(null); setArmed(null); setError(''); };
+  const switchTab = (t) => { setTab(t); setEditing(null); setArmed(null); setOpenId(null); setError(''); };
 
   return (
     <section className="card sx-card vm-panel">
@@ -172,42 +224,45 @@ export default function VenueMenu({ venueId }) {
               ? <ItemForm sections={sections} busy={busy} onCancel={() => setEditing(null)} onSave={(b) => run(() => api.addVenueMenuItem(venueId, b), () => setEditing(null))} />
               : <button type="button" className="btn vmn-add" onClick={() => setEditing('new')}>+ Add item</button>}
             {menu.items.length > 0 && (
-              <>
+              <div className="vmn-toolbar">
                 <input type="search" placeholder="Search items" value={search} onChange={(e) => { setSearch(e.target.value); setShown(PAGE); }} aria-label="Search items" />
                 <div className="vmn-filters">
                   {[['', 'All'], ...KINDS, ['attention', `Low / sold out (${attention})`]].map(([k, l]) => (
                     <button key={k || 'all'} type="button" className={kind === k ? 'btn btn-primary' : 'btn'} onClick={() => { setKind(k); setShown(PAGE); }}>{l}</button>
                   ))}
                 </div>
-              </>
+              </div>
             )}
             {list.length === 0 && <p className="muted">{menu.items.length === 0 ? 'No items yet.' : 'No items match.'}</p>}
-            {list.slice(0, shown).map((i) => (editing === i.id ? (
-              <ItemForm key={i.id} item={i} sections={sections} busy={busy} onCancel={() => setEditing(null)} onSave={(b) => run(() => api.updateVenueMenuItem(venueId, i.id, b), () => setEditing(null))} />
-            ) : (
-              <div key={i.id} className="vmn-row">
-                <div className="vmn-row-top">
-                  <span className="vmn-name"><strong>{i.name}</strong><span className="muted vm-small">{KIND_LABEL[i.kind]}{i.section ? ` · ${i.section}` : ''}{i.showOnWebsite ? '' : ' · hidden from website'}</span></span>
-                  <span className="vmn-price">{money(i.price)}</span>
-                </div>
-                <div className="vmn-stock">
-                  <span className={`vmn-chip vmn-${i.status}`}>{STATUS_LABEL[i.status]}</span>
-                  {i.stock != null ? (
-                    <span className="vmn-count">
-                      <button type="button" className="btn" disabled={busy || i.stock === 0} aria-label={`Take one ${i.name} off stock`} onClick={() => run(() => api.setVenueMenuStock(venueId, i.id, { delta: -1 }))}>−</button>
-                      <span aria-label="In stock">{i.stock}</span>
-                      <button type="button" className="btn" disabled={busy} aria-label={`Add one ${i.name} to stock`} onClick={() => run(() => api.setVenueMenuStock(venueId, i.id, { delta: 1 }))}>+</button>
-                      <AddStock busy={busy} name={i.name} onAdd={(n) => run(() => api.setVenueMenuStock(venueId, i.id, { delta: n }))} />
-                    </span>
-                  ) : <span className="muted vm-small">Not counted</span>}
-                </div>
-                <div className="vmn-actions">
-                  <button type="button" className="btn" disabled={busy} onClick={() => run(() => api.setVenueMenuStock(venueId, i.id, { soldOut: !i.soldOut }))}>{i.soldOut ? 'Back on sale' : 'Mark sold out'}</button>
-                  <button type="button" className="btn" onClick={() => { setEditing(i.id); setArmed(null); }}>Edit</button>
-                  <button type="button" className={armed === i.id ? 'btn btn-danger' : 'btn'} disabled={busy} onClick={() => confirmDelete(i.id, () => api.deleteVenueMenuItem(venueId, i.id))}>{armed === i.id ? 'Tap again to delete' : 'Delete'}</button>
-                </div>
-              </div>
-            )))}
+            {(() => {
+              const renderRow = (i, showKind) => (editing === i.id ? (
+                <ItemForm key={i.id} item={i} sections={sections} busy={busy} onCancel={() => setEditing(null)} onSave={(b) => run(() => api.updateVenueMenuItem(venueId, i.id, b), () => setEditing(null))} />
+              ) : (
+                <ItemRow
+                  key={i.id} i={i} showKind={showKind} busy={busy} armed={armed} isOpen={openId === i.id}
+                  onToggle={() => { setOpenId(openId === i.id ? null : i.id); setArmed(null); }}
+                  onStock={(body) => run(() => api.setVenueMenuStock(venueId, i.id, body))}
+                  onEdit={() => { setEditing(i.id); setArmed(null); }}
+                  onDelete={() => confirmDelete(i.id, () => api.deleteVenueMenuItem(venueId, i.id))}
+                />
+              ));
+              const visible = list.slice(0, shown);
+              if (kind || q) return <div className="vmn-grid">{visible.map((i) => renderRow(i, true))}</div>;
+              return KINDS.map(([k, label]) => {
+                const group = visible.filter((i) => i.kind === k);
+                if (group.length === 0) return null;
+                const shut = closed.includes(k);
+                return (
+                  <div key={k} className="vmn-group">
+                    <button type="button" className="vmn-group-head" aria-expanded={!shut} onClick={() => setClosed((c) => (shut ? c.filter((x) => x !== k) : [...c, k]))}>
+                      <span>{label} ({menu.items.filter((i) => i.kind === k).length})</span>
+                      <span aria-hidden="true">{shut ? '\u25be' : '\u25b4'}</span>
+                    </button>
+                    {!shut && <div className="vmn-grid">{group.map((i) => renderRow(i, false))}</div>}
+                  </div>
+                );
+              });
+            })()}
             {list.length > shown && <button type="button" className="btn vmn-add" onClick={() => setShown((n) => n + PAGE)}>Show more ({list.length - shown} more)</button>}
           </>
         )}
@@ -242,10 +297,9 @@ export default function VenueMenu({ venueId }) {
 
         {tab === 'website' && (
           <>
-            <label className="vmn-check">
-              <input type="checkbox" checked={menu.published} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => api.setVenueMenuPublished(venueId, on)); }} />
-              Show on website
-            </label>
+            <div className="oo-flags">
+              <OnOffFlag label="Show on website" checked={menu.published} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => api.setVenueMenuPublished(venueId, on)); }} />
+            </div>
             <p className="muted vm-small" style={{ margin: 0 }}>Customers see prices, live offers and Available, Low stock or Sold out. Stock numbers are never shown. Changes reach an open page within about 15 seconds.</p>
             {!menu.published && <p className="vm-small" style={{ margin: 0 }}>The page and feed below show nothing until this is ticked.</p>}
             <label>Page link<input readOnly value={pageUrl} onFocus={(e) => e.target.select()} /></label>
