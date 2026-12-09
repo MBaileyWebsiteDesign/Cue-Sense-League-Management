@@ -18,8 +18,10 @@ export function ukNow(date = new Date()) {
 }
 
 // The jobs this person should see: switched on, and not the social job when they have no Social posts access.
+// A monthly job that was ticked on an earlier day this month is hidden until next month.
 export function visibleJobs(data, hideSocial) {
-  return ((data && data.jobs) || []).filter((j) => j.enabled !== false && !(hideSocial && j.id === SOCIAL_JOB_ID));
+  const hidden = new Set((data && data.monthlyHidden) || []);
+  return ((data && data.jobs) || []).filter((j) => j.enabled !== false && !hidden.has(j.id) && !(hideSocial && j.id === SOCIAL_JOB_ID));
 }
 
 function Ring({ done, total }) {
@@ -98,6 +100,7 @@ export function DailyJobsPanel({ jobs, doneToday, venueName, firstName, day, onT
                   <DailyJobIcon name={j.icon} size={52} />
                   <div className="dj-job-main">
                     <strong className="dj-job-title">{j.title}</strong>
+                    {j.frequency === 'monthly' && <span className="dj-tag">Monthly</span>}
                     {j.note && <span className="dj-job-note">{j.note}</span>}
                     {d && <span className="dj-job-by">Done{d.by ? ` by ${d.by}` : ''}</span>}
                     <div className="dj-job-actions">
