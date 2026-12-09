@@ -1978,6 +1978,16 @@ export function VenueSummary() {
   }, [venueId]);
 
   const locked = !!(venue && venue.subscription && venue.subscription.locked) && !isAdmin;
+  // The monthly "Check prices and menu items" job links to #venue-menu - scroll to that section.
+  useEffect(() => {
+    if (!venue || window.location.hash !== '#venue-menu') return undefined;
+    const t = setTimeout(() => {
+      const el = document.getElementById('venue-menu');
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 700);
+    return () => clearTimeout(t);
+  }, [venue && venue.id]);
+
   useEffect(() => {
     if (!venue || locked) return;
     setStatusLoading(true);
@@ -2025,7 +2035,7 @@ export function VenueSummary() {
                   <DailyJobsManager key={`dj-${venue.id}`} venueId={venue.id} venueName={venue.name} />
                 </div>
               </section>
-              <VenueMenu key={`menu-${venue.id}`} venueId={venue.id} />
+              <div id="venue-menu"><VenueMenu key={`menu-${venue.id}`} venueId={venue.id} /></div>
               <section className="card sx-card vm-panel">
                 <div className="vm-bk-band">
                   <span className="vm-bk-band-title"><h2>Tables</h2></span>

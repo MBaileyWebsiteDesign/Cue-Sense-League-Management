@@ -12,11 +12,17 @@
 //
 // Data: db.venueDailyJobs = { [venueId]: { jobs: [], done: { 'YYYY-MM-DD': { [jobId]: { by, at } } }, updatedAt } }
 // A venue with no saved list gets the defaults: Top Spin starts with "Approve social media"
-// (the Social posts page); every other venue starts empty. Done ticks are kept per UK day for a week.
+// (the Social posts page) and the monthly "Check prices and menu items"; every other venue starts empty.
+// Daily ticks are kept per UK day for a week. A monthly job shows from the 1st until it is ticked, and
+// its tick (db.venueDailyJobs[venueId].monthDone = { 'YYYY-MM': { [jobId]: { by, at, day } } }) hides it
+// from the next day until the 1st of the next month.
 import { ApiError } from '../errors.js';
 import { TOP_SPIN_NAME } from './socialPosts.js';
 
 export const SOCIAL_JOB_ID = 'social-approve';
+export const MENU_JOB_ID = 'menu-prices-check';
+export const JOB_FREQUENCIES = ['daily', 'monthly'];
+const menuLink = (venue) => `/venue-manager/summary?venueId=${encodeURIComponent(venue.id)}#venue-menu`;
 export const JOB_ICONS = ['social', 'megaphone', 'clipboard', 'glass', 'broom', 'table', 'cash', 'stock', 'calendar', 'star', 'phone', 'shield'];
 export const JOB_LIMITS = { jobs: 30, title: 60, note: 200, link: 200, keepDays: 7 };
 
@@ -43,10 +49,20 @@ export function defaultJobs(venue) {
   return [{
     id: SOCIAL_JOB_ID,
     builtIn: true,
+    frequency: 'daily',
     title: 'Approve social media',
     note: 'Check today\'s Facebook and Instagram posts and approve them.',
     icon: 'social',
     link: '/venue-manager/social',
+    enabled: true,
+  }, {
+    id: MENU_JOB_ID,
+    builtIn: true,
+    frequency: 'monthly',
+    title: 'Check prices and menu items',
+    note: 'Once a month, make sure the prices and menu items are up to date.',
+    icon: 'cash',
+    link: '/venue-manager/summary#venue-menu',
     enabled: true,
   }];
 }
@@ -58,11 +74,16 @@ function readJob(input, existing) {
   if (!title) throw new ApiError(400, 'Please give the job a name.');
   const icon = body.icon === undefined ? (existing ? existing.icon : 'clipboard') : String(body.icon);
   if (!JOB_ICONS.includes(icon)) throw new ApiError(400, 'Pick one of the pictures.');
+  // The built-in jobs keep their frequency; others are daily unless set to monthly.
+  const frequency = existing && existing.builtIn ? (existing.frequency || 'daily')
+    : body.frequency === undefined ? ((existing && existing.frequency) || 'daily') : String(body.frequency);
+  if (!JOB_FREQUENCIES.includes(frequency)) throw new ApiError(400, 'Pick daily or monthly.');
   const out = {
     title,
     note: str(body.note, JOB_LIMITS.note),
     icon,
-    // The built-in social job always goes to the Social posts page.
+    frequency,
+    // The built-in jobs always go to their own page.
     link: existing && existing.builtIn ? existing.link : readLink(body.link),
   };
   if (body.enabled !== undefined) {
@@ -83,17 +104,36 @@ export function registerDailyJobsRoutes(app, {
     assertVenueAccess(req, venue);
     const saved = db.venueDailyJobs && db.venueDailyJobs[venue.id];
     const rec = saved ? { ...saved, jobs: saved.jobs.map((j) => ({ ...j })) } : { jobs: defaultJobs(venue), done: {}, updatedAt: null };
+    // A built-in job added after this venue's list was first saved is appended to it.
+    if (saved) for (const d of defaultJobs(venue)) if (!rec.jobs.some((j) => j.id === d.id)) rec.jobs.push({ ...d });
     return { db, venue, rec, today: ukDate(clock()) };
   }
 
   function view({ venue, rec, today }) {
+    const monthDone = (rec.monthDone && rec.monthDone[today.slice(0, 7)]) || {};
+    const jobs = rec.jobs.map((j) => ({
+      ...j,
+      frequency: j.frequency === 'monthly' ? 'monthly' : 'daily',
+      ...(j.builtIn && j.id === MENU_JOB_ID ? { link: menuLink(venue) } : {}),
+    }));
+    const doneToday = { ...((rec.done && rec.done[today]) || {}) };
+    const monthlyHidden = []; // monthly jobs already ticked on an earlier day this month
+    for (const j of jobs) {
+      if (j.frequency !== 'monthly') continue;
+      delete doneToday[j.id];
+      const m = monthDone[j.id];
+      if (!m) continue;
+      if (m.day === today) doneToday[j.id] = { by: m.by, at: m.at };
+      else monthlyHidden.push(j.id);
+    }
     return {
       venueId: venue.id,
       venueName: venue.name,
       today,
       topSpin: TOP_SPIN_NAME.test(venue.name || ''),
-      jobs: rec.jobs,
-      doneToday: (rec.done && rec.done[today]) || {},
+      jobs,
+      doneToday,
+      monthlyHidden,
       updatedAt: rec.updatedAt,
     };
   }
@@ -106,6 +146,10 @@ export function registerDailyJobsRoutes(app, {
       if (day >= ukDate(clock() - JOB_LIMITS.keepDays * 86400000)) keep[day] = rec.done[day];
     }
     rec.done = keep;
+    const keepMonth = ukDate(clock() - 100 * 86400000).slice(0, 7);
+    const months = {};
+    for (const m of Object.keys(rec.monthDone || {})) if (m >= keepMonth) months[m] = rec.monthDone[m];
+    rec.monthDone = months;
     if (!db.venueDailyJobs) db.venueDailyJobs = {};
     db.venueDailyJobs[venue.id] = rec;
     if (audit) {
@@ -148,6 +192,7 @@ export function registerDailyJobsRoutes(app, {
     if (job.builtIn) throw new ApiError(400, 'This job can be switched off but not deleted.');
     ctx.rec.jobs = ctx.rec.jobs.filter((j) => j.id !== job.id);
     for (const day of Object.keys(ctx.rec.done || {})) delete ctx.rec.done[day][job.id];
+    for (const m of Object.keys(ctx.rec.monthDone || {})) delete ctx.rec.monthDone[m][job.id];
     save(req, res, ctx, ['venue.dailyJobDelete', `deleted the daily job "${job.title}"`]);
   });
 
@@ -164,11 +209,21 @@ export function registerDailyJobsRoutes(app, {
   route('post', '/api/venue-manager/daily-jobs/done', (req, res, ctx, body) => {
     if (typeof body.done !== 'boolean') throw new ApiError(400, 'done must be true or false');
     const job = find(ctx.rec, String(body.jobId || ''));
-    if (!ctx.rec.done) ctx.rec.done = {};
-    const day = { ...(ctx.rec.done[ctx.today] || {}) };
-    if (body.done) day[job.id] = { by: req.adminSession.label, at: new Date(clock()).toISOString() };
-    else delete day[job.id];
-    ctx.rec.done[ctx.today] = day;
+    const tick = { by: req.adminSession.label, at: new Date(clock()).toISOString() };
+    if (job.frequency === 'monthly') {
+      const month = ctx.today.slice(0, 7);
+      if (!ctx.rec.monthDone) ctx.rec.monthDone = {};
+      const cur = { ...(ctx.rec.monthDone[month] || {}) };
+      if (body.done) cur[job.id] = { ...tick, day: ctx.today };
+      else delete cur[job.id];
+      ctx.rec.monthDone[month] = cur;
+    } else {
+      if (!ctx.rec.done) ctx.rec.done = {};
+      const day = { ...(ctx.rec.done[ctx.today] || {}) };
+      if (body.done) day[job.id] = tick;
+      else delete day[job.id];
+      ctx.rec.done[ctx.today] = day;
+    }
     save(req, res, ctx, null);
   });
 }

@@ -5,7 +5,7 @@ import OnOffFlag from './OnOffFlag.jsx';
 import { DailyJobsPanel, visibleJobs } from './DailyJobsPopup.jsx';
 import './dailyJobs.css';
 
-const EMPTY = { title: '', note: '', icon: 'clipboard', link: '' };
+const EMPTY = { title: '', note: '', icon: 'clipboard', link: '', frequency: 'daily' };
 
 // Manage a venue's daily-jobs list (Matt, 2026-12-09): add, edit, reorder, switch on or off,
 // delete, and preview the 11:00 pop-up. Used on Venue Management (Overall Admins) and on the
@@ -40,7 +40,7 @@ export default function DailyJobsManager({ venueId, venueName }) {
   };
 
   const startNew = () => { setForm(EMPTY); setEditing('new'); };
-  const startEdit = (j) => { setForm({ title: j.title, note: j.note || '', icon: j.icon, link: j.link || '' }); setEditing(j.id); };
+  const startEdit = (j) => { setForm({ title: j.title, note: j.note || '', icon: j.icon, link: j.link || '', frequency: j.frequency === 'monthly' ? 'monthly' : 'daily' }); setEditing(j.id); };
   const save = async (e) => {
     e.preventDefault();
     const ok = await run(() => (editing === 'new' ? api.addDailyJob(venueId, form) : api.updateDailyJob(venueId, editing, form)));
@@ -63,7 +63,7 @@ export default function DailyJobsManager({ venueId, venueName }) {
   return (
     <div className="dj-manage">
       <p className="muted vm-small" style={{ margin: 0 }}>
-        From 11:00 each day the Venue Manager Portal opens a pop-up with these jobs, in this order. Only the jobs switched on are shown.
+        From 11:00 each day the Venue Manager Portal opens a pop-up with these jobs, in this order. Only the jobs switched on are shown. A monthly job shows from the 1st of the month until it is ticked.
       </p>
       {error && <p className="error">{error}</p>}
       {data.jobs.length === 0 && editing !== 'new' && <p className="muted">No jobs yet for {venueName || data.venueName}. Add the first one below.</p>}
@@ -72,7 +72,7 @@ export default function DailyJobsManager({ venueId, venueName }) {
           <li key={j.id} className={`dj-mrow${j.enabled === false ? ' is-off' : ''}`}>
             <DailyJobIcon name={j.icon} size={40} />
             <div className="dj-mrow-main">
-              <strong>{j.title}</strong>
+              <strong>{j.title}{j.frequency === 'monthly' && <span className="dj-tag">Monthly</span>}</strong>
               {j.note && <span className="muted vm-small">{j.note}</span>}
               {j.link && <span className="muted vm-small dj-mlink">{j.link}</span>}
               <div className="dj-mrow-actions">
@@ -108,12 +108,20 @@ export default function DailyJobsManager({ venueId, venueName }) {
             </div>
           </div>
           {data.jobs.find((j) => j.id === editing)?.builtIn ? (
-            <p className="muted vm-small">This job always opens the Social posts page.</p>
+            <p className="muted vm-small">{editing === 'menu-prices-check' ? 'This monthly job always opens Food, drink & offers on this page.' : 'This job always opens the Social posts page.'}</p>
           ) : (
+            <>
+            <label className="ll-field">How often
+              <select className="mm-input" value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })}>
+                <option value="daily">Every day</option>
+                <option value="monthly">Once a month (shows from the 1st until ticked)</option>
+              </select>
+            </label>
             <label className="ll-field">Link (optional)
               <input className="mm-input" value={form.link} maxLength={200} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="/venue-manager/summary or https://..." />
               <span className="muted vm-small">Adds an Open button. A page in this app starts with / (for example /venue-manager/summary); other sites need the full https:// address.</span>
             </label>
+            </>
           )}
           <div className="dj-form-actions">
             <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save job'}</button>

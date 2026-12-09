@@ -1,7 +1,7 @@
 // Run with: node --test test/   (from the server folder).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { registerDailyJobsRoutes, defaultJobs, readLink, SOCIAL_JOB_ID } from '../src/routes/dailyJobs.js';
+import { registerDailyJobsRoutes, defaultJobs, readLink, SOCIAL_JOB_ID, MENU_JOB_ID } from '../src/routes/dailyJobs.js';
 
 function harness(nowIso = '2026-12-09T11:05:00Z') {
   const handlers = {};
@@ -31,7 +31,7 @@ test('Top Spin starts with the social job, every other venue starts empty', () =
   const h = harness();
   const ts = h.call('get', GET).out;
   assert.equal(ts.topSpin, true);
-  assert.equal(ts.jobs.length, 1);
+  assert.equal(ts.jobs.length, 2);
   assert.equal(ts.jobs[0].id, SOCIAL_JOB_ID);
   assert.equal(ts.jobs[0].link, '/venue-manager/social');
   assert.equal(ts.today, '2026-12-09');
@@ -123,4 +123,39 @@ test('Bar Staff and managers of other venues are refused', () => {
   assert.equal(h.call('post', `${GET}/jobs`, { body: { title: 'x' }, barStaffMode: true }).error.status, 403);
   assert.equal(h.call('get', GET, { venueId: 'v3' }).error.status, 403);
   assert.equal(h.call('get', GET, { venueId: 'nope' }).error.status, 404);
+});
+
+test('the monthly menu job: built in for Top Spin, links to the menu, hidden after it is ticked until next month', () => {
+  const h = harness('2026-12-02T11:05:00Z');
+  const first = h.call('get', GET).out;
+  const menu = first.jobs.find((j) => j.id === MENU_JOB_ID);
+  assert.equal(menu.frequency, 'monthly');
+  assert.equal(menu.link, '/venue-manager/summary?venueId=v1#venue-menu');
+  assert.deepEqual(first.monthlyHidden, []);
+  assert.equal(h.call('get', GET, { venueId: 'v2' }).out.jobs.length, 0);
+  const t = h.call('post', `${GET}/done`, { body: { jobId: MENU_JOB_ID, done: true } }).out;
+  assert.equal(t.doneToday[MENU_JOB_ID].by, 'Boss');
+  assert.deepEqual(t.monthlyHidden, []);
+  h.setNow('2026-12-20T11:05:00Z');
+  const later = h.call('get', GET).out;
+  assert.deepEqual(later.monthlyHidden, [MENU_JOB_ID]);
+  assert.equal(later.doneToday[MENU_JOB_ID], undefined);
+  h.setNow('2027-01-01T11:05:00Z');
+  const next = h.call('get', GET).out;
+  assert.deepEqual(next.monthlyHidden, []);
+  assert.equal(next.doneToday[MENU_JOB_ID], undefined);
+  const edit = h.call('post', `${GET}/jobs/:id`, { params: { id: MENU_JOB_ID }, body: { frequency: 'daily', link: 'https://evil.example' } }).out.jobs.find((j) => j.id === MENU_JOB_ID);
+  assert.equal(edit.frequency, 'monthly');
+  assert.equal(edit.link, '/venue-manager/summary?venueId=v1#venue-menu');
+  assert.equal(h.call('post', `${GET}/jobs/:id/delete`, { params: { id: MENU_JOB_ID } }).error.status, 400);
+});
+
+test('a venue whose list was saved before the menu job existed gets it added; custom jobs can be monthly', () => {
+  const h = harness();
+  h.db.venueDailyJobs = { v1: { jobs: [{ id: SOCIAL_JOB_ID, builtIn: true, title: 'Approve social media', note: '', icon: 'social', link: '/venue-manager/social', enabled: true }], done: {}, updatedAt: 'x' } };
+  assert.deepEqual(h.call('get', GET).out.jobs.map((j) => j.id), [SOCIAL_JOB_ID, MENU_JOB_ID]);
+  const m = h.call('post', `${GET}/jobs`, { venueId: 'v2', body: { title: 'Deep clean', frequency: 'monthly' } }).out.jobs[0];
+  assert.equal(m.frequency, 'monthly');
+  assert.equal(h.call('post', `${GET}/jobs`, { venueId: 'v2', body: { title: 'x', frequency: 'weekly' } }).error.status, 400);
+  assert.equal(h.call('post', `${GET}/jobs`, { venueId: 'v2', body: { title: 'plain' } }).out.jobs[1].frequency, 'daily');
 });
