@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import OnOffFlag from './OnOffFlag.jsx';
 import './venueMenu.css';
 
 // Venue Summary "Food, drink & offers" card (Matt, 2026-12-05): items, prices,
@@ -49,7 +50,7 @@ function ItemForm({ item, sections, busy, onSave, onCancel }) {
         <label>Stock<input value={f.stock} onChange={set('stock')} inputMode="numeric" placeholder="Not counted" /></label>
         <label>Low at<input value={f.lowAt} onChange={set('lowAt')} inputMode="numeric" placeholder="Off" /></label>
       </div>
-      <label className="vmn-check"><input type="checkbox" checked={f.showOnWebsite} onChange={set('showOnWebsite')} />Show on website</label>
+      <div className="oo-flags"><OnOffFlag label="Show on website" checked={f.showOnWebsite} onChange={set('showOnWebsite')} /></div>
       <div className="vmn-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save item'}</button>
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
@@ -79,12 +80,19 @@ function OfferForm({ offer, items, busy, onSave, onCancel }) {
       {items.length > 0 && (
         <fieldset className="vmn-pick">
           <legend>Items in this offer (optional)</legend>
-          {items.map((i) => (
-            <label key={i.id} className="vmn-check"><input type="checkbox" checked={f.itemIds.includes(i.id)} onChange={() => toggle(i.id)} />{i.name} ({money(i.price)})</label>
-          ))}
+          <div className="vmn-chips">
+            {items.map((i) => {
+              const on = f.itemIds.includes(i.id);
+              return (
+                <label key={i.id} className={`vmn-pickchip${on ? ' is-on' : ''}`}>
+                  <input type="checkbox" checked={on} onChange={() => toggle(i.id)} /><span>{on ? '\u2713 ' : ''}{i.name} ({money(i.price)})</span>
+                </label>
+              );
+            })}
+          </div>
         </fieldset>
       )}
-      <label className="vmn-check"><input type="checkbox" checked={f.active} onChange={set('active')} />Offer switched on</label>
+      <div className="oo-flags"><OnOffFlag label="Offer switched on" checked={f.active} onChange={set('active')} /></div>
       <div className="vmn-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save offer'}</button>
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
@@ -216,14 +224,14 @@ export default function VenueMenu({ venueId }) {
               ? <ItemForm sections={sections} busy={busy} onCancel={() => setEditing(null)} onSave={(b) => run(() => api.addVenueMenuItem(venueId, b), () => setEditing(null))} />
               : <button type="button" className="btn vmn-add" onClick={() => setEditing('new')}>+ Add item</button>}
             {menu.items.length > 0 && (
-              <>
+              <div className="vmn-toolbar">
                 <input type="search" placeholder="Search items" value={search} onChange={(e) => { setSearch(e.target.value); setShown(PAGE); }} aria-label="Search items" />
                 <div className="vmn-filters">
                   {[['', 'All'], ...KINDS, ['attention', `Low / sold out (${attention})`]].map(([k, l]) => (
                     <button key={k || 'all'} type="button" className={kind === k ? 'btn btn-primary' : 'btn'} onClick={() => { setKind(k); setShown(PAGE); }}>{l}</button>
                   ))}
                 </div>
-              </>
+              </div>
             )}
             {list.length === 0 && <p className="muted">{menu.items.length === 0 ? 'No items yet.' : 'No items match.'}</p>}
             {(() => {
@@ -239,7 +247,7 @@ export default function VenueMenu({ venueId }) {
                 />
               ));
               const visible = list.slice(0, shown);
-              if (kind || q) return visible.map((i) => renderRow(i, true));
+              if (kind || q) return <div className="vmn-grid">{visible.map((i) => renderRow(i, true))}</div>;
               return KINDS.map(([k, label]) => {
                 const group = visible.filter((i) => i.kind === k);
                 if (group.length === 0) return null;
@@ -250,7 +258,7 @@ export default function VenueMenu({ venueId }) {
                       <span>{label} ({menu.items.filter((i) => i.kind === k).length})</span>
                       <span aria-hidden="true">{shut ? '\u25be' : '\u25b4'}</span>
                     </button>
-                    {!shut && group.map((i) => renderRow(i, false))}
+                    {!shut && <div className="vmn-grid">{group.map((i) => renderRow(i, false))}</div>}
                   </div>
                 );
               });
@@ -289,10 +297,9 @@ export default function VenueMenu({ venueId }) {
 
         {tab === 'website' && (
           <>
-            <label className="vmn-check">
-              <input type="checkbox" checked={menu.published} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => api.setVenueMenuPublished(venueId, on)); }} />
-              Show on website
-            </label>
+            <div className="oo-flags">
+              <OnOffFlag label="Show on website" checked={menu.published} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => api.setVenueMenuPublished(venueId, on)); }} />
+            </div>
             <p className="muted vm-small" style={{ margin: 0 }}>Customers see prices, live offers and Available, Low stock or Sold out. Stock numbers are never shown. Changes reach an open page within about 15 seconds.</p>
             {!menu.published && <p className="vm-small" style={{ margin: 0 }}>The page and feed below show nothing until this is ticked.</p>}
             <label>Page link<input readOnly value={pageUrl} onFocus={(e) => e.target.select()} /></label>

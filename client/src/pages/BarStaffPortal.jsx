@@ -8,6 +8,7 @@ import { useAuth } from '../AuthContext.jsx';
 import { useSetBreadcrumbs } from '../BreadcrumbContext.jsx';
 import { barStaffApi as api } from '../api.js';
 import VenueTableBooking from '../components/VenueTableBooking.jsx';
+import OnOffFlag from '../components/OnOffFlag.jsx';
 
 // Whether the selected venue runs memberships (venue.membershipEnabled is only
 // ever switched off with an explicit false). When off, every membership
@@ -1656,28 +1657,12 @@ function JoinRequestsCard({ refreshTick = 0, venue, onApproved }) {
             <option value="approval">Players must be approved</option>
           </select>
         </label>
-        {membershipOn && (<>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 10, margin: '14px 0 4px', fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={expiryOn}
-            disabled={savingExpiry}
-            onChange={(e) => changeExpiry(e.target.checked)}
-            style={{ width: 22, height: 22, minHeight: 0, margin: 0, padding: 0, flex: '0 0 auto', accentColor: 'var(--primary)' }}
-          />
-          <span>Email players when their membership is 5 days from ending</span>
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 10, margin: '4px 0', fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={expiredOn}
-            disabled={savingExpired}
-            onChange={(e) => changeExpired(e.target.checked)}
-            style={{ width: 22, height: 22, minHeight: 0, margin: 0, padding: 0, flex: '0 0 auto', accentColor: 'var(--primary)' }}
-          />
-          <span>Email players when their membership has expired</span>
-        </label>
-        </>)}
+        {membershipOn && (
+          <div className="oo-flags">
+            <OnOffFlag label="Email players 5 days before it ends" checked={expiryOn} disabled={savingExpiry} onChange={(e) => changeExpiry(e.target.checked)} />
+            <OnOffFlag label="Email players when it has expired" checked={expiredOn} disabled={savingExpired} onChange={(e) => changeExpired(e.target.checked)} />
+          </div>
+        )}
         {error && <p className="error">{error}</p>}
         {notice && <p className="banner banner-success">{notice}</p>}
         {requests === null ? (

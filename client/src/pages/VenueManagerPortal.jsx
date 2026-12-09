@@ -7,6 +7,7 @@ import VenueTableCounts from '../components/VenueTableCounts.jsx';
 import VenueTableBooking from '../components/VenueTableBooking.jsx';
 import VenueWebsiteMessages from '../components/VenueWebsiteMessages.jsx';
 import VenueMenu from '../components/VenueMenu.jsx';
+import OnOffFlag from '../components/OnOffFlag.jsx';
 import { VenueMemberView } from './VenueMember.jsx';
 
 // Whether the selected venue runs memberships (venue.membershipEnabled is only
@@ -1736,39 +1737,14 @@ function JoinRequestsCard({ refreshTick = 0, venue, onApproved, onMembershipChan
             <option value="approval">Players must be approved</option>
           </select>
         </label>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 10, margin: '14px 0 4px', fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={membershipOn}
-            disabled={savingMembership}
-            onChange={(e) => changeMembership(e.target.checked)}
-            style={{ width: 22, height: 22, minHeight: 0, margin: 0, padding: 0, flex: '0 0 auto', accentColor: 'var(--primary)' }}
-          />
-          <span>This venue has memberships</span>
-        </label>
+        <div className="oo-flags">
+          <OnOffFlag label="This venue has memberships" checked={membershipOn} disabled={savingMembership} onChange={(e) => changeMembership(e.target.checked)} />
+          {membershipOn && (<>
+            <OnOffFlag label="Email players 5 days before it ends" checked={expiryOn} disabled={savingExpiry} onChange={(e) => changeExpiry(e.target.checked)} />
+            <OnOffFlag label="Email players when it has expired" checked={expiredOn} disabled={savingExpired} onChange={(e) => changeExpired(e.target.checked)} />
+          </>)}
+        </div>
         {!membershipOn && <p className="muted vm-small" style={{ margin: '0 0 8px' }}>Memberships are off here: dates, renewals and expiry emails are hidden, and players are simply registered.</p>}
-        {membershipOn && (<>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 10, margin: '14px 0 4px', fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={expiryOn}
-            disabled={savingExpiry}
-            onChange={(e) => changeExpiry(e.target.checked)}
-            style={{ width: 22, height: 22, minHeight: 0, margin: 0, padding: 0, flex: '0 0 auto', accentColor: 'var(--primary)' }}
-          />
-          <span>Email players when their membership is 5 days from ending</span>
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 10, margin: '4px 0', fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={expiredOn}
-            disabled={savingExpired}
-            onChange={(e) => changeExpired(e.target.checked)}
-            style={{ width: 22, height: 22, minHeight: 0, margin: 0, padding: 0, flex: '0 0 auto', accentColor: 'var(--primary)' }}
-          />
-          <span>Email players when their membership has expired</span>
-        </label>
-        </>)}
         {error && <p className="error">{error}</p>}
         {notice && <p className="banner banner-success">{notice}</p>}
         {requests === null ? (

@@ -1,0 +1,9 @@
+/* On / Off tick boxes as pills: green when on, light red when off. */
+.oo-flags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-start; margin: 10px 0 4px; }
+.oo-flags label.oo-flag { position: relative; display: inline-flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 0; width: auto; margin: 0; min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 2px solid; font-size: 0.9rem; font-weight: 600; line-height: 1.25; text-align: left; cursor: pointer; user-select: none; box-sizing: border-box; }
+.oo-flags .oo-flag input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.oo-flags .oo-flag.is-on { background: #d9f2e0; border-color: #1b7f43; color: #11502a; }
+.oo-flags .oo-flag.is-off { background: #fbdcdc; border-color: #d98a8a; color: #8a1414; }
+.oo-flags .oo-flag:focus-within { outline: 2px solid #d9a521; outline-offset: 2px; }
+.oo-flags .oo-flag:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
+.oo-flags .oo-flag input:disabled { cursor: not-allowed; }
