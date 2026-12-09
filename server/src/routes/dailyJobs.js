@@ -13,15 +13,23 @@
 // Data: db.venueDailyJobs = { [venueId]: { jobs: [], done: { 'YYYY-MM-DD': { [jobId]: { by, at } } }, updatedAt } }
 // A venue with no saved list gets the defaults: Top Spin starts with "Approve social media"
 // (the Social posts page) and the monthly "Check prices and menu items"; every other venue starts empty.
-// Daily ticks are kept per UK day for a week. A monthly job shows from the 1st until it is ticked, and
-// its tick (db.venueDailyJobs[venueId].monthDone = { 'YYYY-MM': { [jobId]: { by, at, day } } }) hides it
-// from the next day until the 1st of the next month.
+// Daily ticks are kept per UK day for a week. A weekly job shows from Monday (monthly: from the 1st) until it is ticked, and
+// its tick (db.venueDailyJobs[venueId].weekDone = { 'YYYY-MM-DD of the Monday': {...} } or .monthDone = { 'YYYY-MM': { [jobId]: { by, at, day } } })
+// hides it from the next day until the next Monday (monthly: the 1st of the next month).
 import { ApiError } from '../errors.js';
 import { TOP_SPIN_NAME } from './socialPosts.js';
 
 export const SOCIAL_JOB_ID = 'social-approve';
 export const MENU_JOB_ID = 'menu-prices-check';
-export const JOB_FREQUENCIES = ['daily', 'monthly'];
+export const JOB_FREQUENCIES = ['daily', 'weekly', 'monthly'];
+// The Monday (UK) of the week a UK day falls in, and the key a job's tick is filed under for its period.
+export function mondayOf(day) {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+const periodKey = (frequency, day) => (frequency === 'weekly' ? mondayOf(day) : day.slice(0, 7));
+const periodStore = (frequency) => (frequency === 'weekly' ? 'weekDone' : 'monthDone');
 const menuLink = (venue) => `/venue-manager/summary?venueId=${encodeURIComponent(venue.id)}#venue-menu`;
 export const JOB_ICONS = ['social', 'megaphone', 'clipboard', 'glass', 'broom', 'table', 'cash', 'stock', 'calendar', 'star', 'phone', 'shield'];
 export const JOB_LIMITS = { jobs: 30, title: 60, note: 200, link: 200, keepDays: 7 };
@@ -110,21 +118,21 @@ export function registerDailyJobsRoutes(app, {
   }
 
   function view({ venue, rec, today }) {
-    const monthDone = (rec.monthDone && rec.monthDone[today.slice(0, 7)]) || {};
+    const periodDone = (j) => (rec[periodStore(j.frequency)] || {})[periodKey(j.frequency, today)] || {};
     const jobs = rec.jobs.map((j) => ({
       ...j,
-      frequency: j.frequency === 'monthly' ? 'monthly' : 'daily',
+      frequency: j.frequency === 'weekly' || j.frequency === 'monthly' ? j.frequency : 'daily',
       ...(j.builtIn && j.id === MENU_JOB_ID ? { link: menuLink(venue) } : {}),
     }));
     const doneToday = { ...((rec.done && rec.done[today]) || {}) };
-    const monthlyHidden = []; // monthly jobs already ticked on an earlier day this month
+    const periodHidden = []; // weekly / monthly jobs already ticked on an earlier day of their week / month
     for (const j of jobs) {
-      if (j.frequency !== 'monthly') continue;
+      if (j.frequency === 'daily') continue;
       delete doneToday[j.id];
-      const m = monthDone[j.id];
+      const m = periodDone(j)[j.id];
       if (!m) continue;
       if (m.day === today) doneToday[j.id] = { by: m.by, at: m.at };
-      else monthlyHidden.push(j.id);
+      else periodHidden.push(j.id);
     }
     return {
       venueId: venue.id,
@@ -133,7 +141,7 @@ export function registerDailyJobsRoutes(app, {
       topSpin: TOP_SPIN_NAME.test(venue.name || ''),
       jobs,
       doneToday,
-      monthlyHidden,
+      periodHidden,
       updatedAt: rec.updatedAt,
     };
   }
@@ -150,6 +158,10 @@ export function registerDailyJobsRoutes(app, {
     const months = {};
     for (const m of Object.keys(rec.monthDone || {})) if (m >= keepMonth) months[m] = rec.monthDone[m];
     rec.monthDone = months;
+    const keepWeek = mondayOf(ukDate(clock() - 60 * 86400000));
+    const weeks = {};
+    for (const w of Object.keys(rec.weekDone || {})) if (w >= keepWeek) weeks[w] = rec.weekDone[w];
+    rec.weekDone = weeks;
     if (!db.venueDailyJobs) db.venueDailyJobs = {};
     db.venueDailyJobs[venue.id] = rec;
     if (audit) {
@@ -193,6 +205,7 @@ export function registerDailyJobsRoutes(app, {
     ctx.rec.jobs = ctx.rec.jobs.filter((j) => j.id !== job.id);
     for (const day of Object.keys(ctx.rec.done || {})) delete ctx.rec.done[day][job.id];
     for (const m of Object.keys(ctx.rec.monthDone || {})) delete ctx.rec.monthDone[m][job.id];
+    for (const w of Object.keys(ctx.rec.weekDone || {})) delete ctx.rec.weekDone[w][job.id];
     save(req, res, ctx, ['venue.dailyJobDelete', `deleted the daily job "${job.title}"`]);
   });
 
@@ -210,13 +223,14 @@ export function registerDailyJobsRoutes(app, {
     if (typeof body.done !== 'boolean') throw new ApiError(400, 'done must be true or false');
     const job = find(ctx.rec, String(body.jobId || ''));
     const tick = { by: req.adminSession.label, at: new Date(clock()).toISOString() };
-    if (job.frequency === 'monthly') {
-      const month = ctx.today.slice(0, 7);
-      if (!ctx.rec.monthDone) ctx.rec.monthDone = {};
-      const cur = { ...(ctx.rec.monthDone[month] || {}) };
+    if (job.frequency === 'weekly' || job.frequency === 'monthly') {
+      const store = periodStore(job.frequency);
+      const key = periodKey(job.frequency, ctx.today);
+      if (!ctx.rec[store]) ctx.rec[store] = {};
+      const cur = { ...(ctx.rec[store][key] || {}) };
       if (body.done) cur[job.id] = { ...tick, day: ctx.today };
       else delete cur[job.id];
-      ctx.rec.monthDone[month] = cur;
+      ctx.rec[store][key] = cur;
     } else {
       if (!ctx.rec.done) ctx.rec.done = {};
       const day = { ...(ctx.rec.done[ctx.today] || {}) };

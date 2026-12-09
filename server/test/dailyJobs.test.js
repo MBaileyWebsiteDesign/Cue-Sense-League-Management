@@ -131,18 +131,18 @@ test('the monthly menu job: built in for Top Spin, links to the menu, hidden aft
   const menu = first.jobs.find((j) => j.id === MENU_JOB_ID);
   assert.equal(menu.frequency, 'monthly');
   assert.equal(menu.link, '/venue-manager/summary?venueId=v1#venue-menu');
-  assert.deepEqual(first.monthlyHidden, []);
+  assert.deepEqual(first.periodHidden, []);
   assert.equal(h.call('get', GET, { venueId: 'v2' }).out.jobs.length, 0);
   const t = h.call('post', `${GET}/done`, { body: { jobId: MENU_JOB_ID, done: true } }).out;
   assert.equal(t.doneToday[MENU_JOB_ID].by, 'Boss');
-  assert.deepEqual(t.monthlyHidden, []);
+  assert.deepEqual(t.periodHidden, []);
   h.setNow('2026-12-20T11:05:00Z');
   const later = h.call('get', GET).out;
-  assert.deepEqual(later.monthlyHidden, [MENU_JOB_ID]);
+  assert.deepEqual(later.periodHidden, [MENU_JOB_ID]);
   assert.equal(later.doneToday[MENU_JOB_ID], undefined);
   h.setNow('2027-01-01T11:05:00Z');
   const next = h.call('get', GET).out;
-  assert.deepEqual(next.monthlyHidden, []);
+  assert.deepEqual(next.periodHidden, []);
   assert.equal(next.doneToday[MENU_JOB_ID], undefined);
   const edit = h.call('post', `${GET}/jobs/:id`, { params: { id: MENU_JOB_ID }, body: { frequency: 'daily', link: 'https://evil.example' } }).out.jobs.find((j) => j.id === MENU_JOB_ID);
   assert.equal(edit.frequency, 'monthly');
@@ -156,6 +156,26 @@ test('a venue whose list was saved before the menu job existed gets it added; cu
   assert.deepEqual(h.call('get', GET).out.jobs.map((j) => j.id), [SOCIAL_JOB_ID, MENU_JOB_ID]);
   const m = h.call('post', `${GET}/jobs`, { venueId: 'v2', body: { title: 'Deep clean', frequency: 'monthly' } }).out.jobs[0];
   assert.equal(m.frequency, 'monthly');
-  assert.equal(h.call('post', `${GET}/jobs`, { venueId: 'v2', body: { title: 'x', frequency: 'weekly' } }).error.status, 400);
+  assert.equal(h.call('post', `${GET}/jobs`, { venueId: 'v2', body: { title: 'x', frequency: 'yearly' } }).error.status, 400);
   assert.equal(h.call('post', `${GET}/jobs`, { venueId: 'v2', body: { title: 'plain' } }).out.jobs[1].frequency, 'daily');
+});
+
+test('a weekly job shows from Monday until ticked, then hides until the next Monday; ticks of other weeks are dropped', () => {
+  const h = harness('2026-12-09T11:05:00Z'); // a Wednesday; its Monday is 2026-12-07
+  const w = h.call('post', `${GET}/jobs`, { venueId: 'v2', body: { title: 'Count the till float', frequency: 'weekly' } }).out.jobs[0];
+  assert.equal(w.frequency, 'weekly');
+  const ticked = h.call('post', `${GET}/done`, { venueId: 'v2', body: { jobId: w.id, done: true } }).out;
+  assert.equal(ticked.doneToday[w.id].by, 'Boss');
+  assert.deepEqual(ticked.periodHidden, []);
+  h.setNow('2026-12-10T11:05:00Z');
+  assert.deepEqual(h.call('get', GET, { venueId: 'v2' }).out.periodHidden, [w.id]);
+  h.setNow('2026-12-13T11:05:00Z'); // Sunday, same week
+  assert.deepEqual(h.call('get', GET, { venueId: 'v2' }).out.periodHidden, [w.id]);
+  h.setNow('2026-12-14T11:05:00Z'); // next Monday
+  const due = h.call('get', GET, { venueId: 'v2' }).out;
+  assert.deepEqual(due.periodHidden, []);
+  assert.equal(due.doneToday[w.id], undefined);
+  h.setNow('2027-03-01T11:05:00Z');
+  h.call('post', `${GET}/done`, { venueId: 'v2', body: { jobId: w.id, done: true } });
+  assert.deepEqual(Object.keys(h.db.venueDailyJobs.v2.weekDone), ['2027-03-01']);
 });

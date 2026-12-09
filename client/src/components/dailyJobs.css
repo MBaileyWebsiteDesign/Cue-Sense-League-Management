@@ -58,3 +58,6 @@
 .dj-todo-check input[type="checkbox"] { width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; flex: 0 0 auto; accent-color: var(--primary); }
 .dj-todo-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dj-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #fbf3dc; color: #7a5a0c; font-size: 12px; font-weight: 700; vertical-align: middle; }
+.dj-freq { display: flex; gap: 18px; flex-wrap: wrap; }
+.dj-freq-opt { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; margin: 0; font-weight: 600; }
+.dj-freq-opt input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--primary); }

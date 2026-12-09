@@ -77,7 +77,7 @@ export default function TodayJobsCard({ venueId, hideSocial = false, refreshTick
                       <DailyJobIcon name={j.icon} size={36} />
                       <span className="dj-todo-text">
                         <strong>{j.title}</strong>
-                        {j.frequency === 'monthly' && <span className="dj-tag">Monthly</span>}
+                        {j.frequency === 'weekly' && <span className="dj-tag">Weekly</span>}{j.frequency === 'monthly' && <span className="dj-tag">Monthly</span>}
                         {j.note && <span className="muted vm-small">{j.note}</span>}
                         {d && <span className="dj-job-by">Done{d.by ? ` by ${d.by}` : ''}</span>}
                       </span>
