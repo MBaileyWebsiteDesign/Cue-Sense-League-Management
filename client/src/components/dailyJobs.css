@@ -1,0 +1,50 @@
+/* Daily jobs pop-up and its manage screen (Matt, 2026-12-09). Existing green and gold palette only. */
+.dj-overlay { position: fixed; inset: 0; z-index: 900; background: rgba(10, 20, 15, 0.6); display: flex; align-items: flex-start; justify-content: center; padding: 20px 14px; overflow-y: auto; animation: dj-fade 0.18s ease-out; }
+.dj-panel { width: 100%; max-width: 540px; background: var(--bg); border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4); animation: dj-rise 0.22s ease-out; }
+.dj-hero { position: relative; background: linear-gradient(135deg, var(--primary-dark), var(--primary) 55%, var(--secondary-dark)); color: #fff; min-height: 120px; border-bottom: 4px solid var(--cta); overflow: hidden; }
+.dj-hero-art { position: absolute; right: 0; top: 0; height: 100%; width: 70%; opacity: 0.55; }
+.dj-hero-body { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 18px 16px; }
+.dj-hero-text h2 { margin: 0; font-size: 1.35rem; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.dj-hero-text p { margin: 4px 0 0; font-size: 0.9rem; color: rgba(255, 255, 255, 0.92); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.dj-badge { display: inline-block; background: var(--cta); color: #1a1a1a; font-weight: 700; font-size: 0.75rem; padding: 2px 10px; border-radius: 999px; margin-bottom: 6px; }
+.dj-ring { position: relative; flex: 0 0 auto; width: 72px; height: 72px; background: rgba(10, 38, 23, 0.55); border-radius: 50%; }
+.dj-ring-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; color: #fff; }
+.dj-ring-num strong { font-size: 1.2rem; margin-right: 1px; }
+.dj-body { padding: 14px 14px 16px; }
+.dj-lead { margin: 0 0 10px; font-weight: 700; color: var(--primary); }
+.dj-alldone { margin: 0 0 10px; padding: 10px 12px; background: #e8f4ea; border: 1px solid #bfe0c4; border-radius: 10px; color: var(--primary); }
+.dj-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dj-job { position: relative; display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--border); border-left: 5px solid var(--cta); border-radius: 12px; padding: 12px; }
+.dj-job.is-done { border-left-color: var(--secondary); background: #f3f9f4; }
+.dj-job.is-done .dj-job-title { text-decoration: line-through; color: var(--muted); }
+.dj-icon { flex: 0 0 auto; display: block; }
+.dj-job-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.dj-job-title { font-size: 1.02rem; color: var(--ink); }
+.dj-job-note { font-size: 0.86rem; color: var(--muted); }
+.dj-job-by { font-size: 0.78rem; color: var(--secondary-dark); font-weight: 600; }
+.dj-job-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.dj-btn { min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.dj-tick.is-on { background: #e8f4ea; border-color: var(--secondary); color: var(--primary); font-weight: 700; }
+.dj-check { position: absolute; top: 10px; right: 12px; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; background: transparent; }
+.dj-job.is-done .dj-check { background: var(--secondary); }
+.dj-close { min-height: 48px; }
+
+.dj-manage { display: flex; flex-direction: column; gap: 12px; }
+.dj-mlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dj-mrow { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.dj-mrow.is-off { opacity: 0.7; background: #f6f5f1; }
+.dj-mrow-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.dj-mlink { word-break: break-all; }
+.dj-mrow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.dj-mini { min-height: 40px; padding: 0 12px; }
+.dj-form { display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+.dj-form h3 { margin: 0; font-size: 1rem; }
+.dj-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dj-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin-top: 4px; }
+.dj-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 2px solid var(--border); border-radius: 10px; background: #fff; font: inherit; font-size: 0.72rem; color: var(--ink); cursor: pointer; }
+.dj-pick.is-on { border-color: var(--cta); background: #fff8e6; font-weight: 700; }
+
+@keyframes dj-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dj-rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 600px) { .dj-overlay { padding: 8px; } .dj-hero-text h2 { font-size: 1.2rem; } .dj-btn { flex: 1 1 auto; } }
+@media (prefers-reduced-motion: reduce) { .dj-overlay, .dj-panel { animation: none; } }

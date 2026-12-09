@@ -152,6 +152,12 @@ const networkApi = {
   addVenueMenuOffer: (venueId, offer) => request('/venue-manager/menu/offers', { method: 'POST', body: JSON.stringify({ ...offer, venueId }) }),
   updateVenueMenuOffer: (venueId, id, offer) => request(`/venue-manager/menu/offers/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ ...offer, venueId }) }),
   deleteVenueMenuOffer: (venueId, id) => request(`/venue-manager/menu/offers/${encodeURIComponent(id)}/delete`, { method: 'POST', body: JSON.stringify({ venueId }) }),
+  getDailyJobs: (venueId) => request(`/venue-manager/daily-jobs?venueId=${encodeURIComponent(venueId)}`),
+  addDailyJob: (venueId, job) => request('/venue-manager/daily-jobs/jobs', { method: 'POST', body: JSON.stringify({ ...job, venueId }) }),
+  updateDailyJob: (venueId, id, job) => request(`/venue-manager/daily-jobs/jobs/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ ...job, venueId }) }),
+  deleteDailyJob: (venueId, id) => request(`/venue-manager/daily-jobs/jobs/${encodeURIComponent(id)}/delete`, { method: 'POST', body: JSON.stringify({ venueId }) }),
+  orderDailyJobs: (venueId, ids) => request('/venue-manager/daily-jobs/order', { method: 'POST', body: JSON.stringify({ venueId, ids }) }),
+  setDailyJobDone: (venueId, jobId, done) => request('/venue-manager/daily-jobs/done', { method: 'POST', body: JSON.stringify({ venueId, jobId, done }) }),
   getPublicVenueMenu: (venueId) => request(`/website/venues/${encodeURIComponent(venueId)}/menu`),
   // Venue website forms (enquiry / newsletter / cue care) - server/src/routes/venueForms.js
   getVenueWebsiteMessages: (venueId) => request(`/venue-manager/venue-forms?venueId=${encodeURIComponent(venueId)}`),
