@@ -40,7 +40,7 @@ export default function DailyJobsManager({ venueId, venueName }) {
   };
 
   const startNew = () => { setForm(EMPTY); setEditing('new'); };
-  const startEdit = (j) => { setForm({ title: j.title, note: j.note || '', icon: j.icon, link: j.link || '', frequency: j.frequency === 'monthly' ? 'monthly' : 'daily' }); setEditing(j.id); };
+  const startEdit = (j) => { setForm({ title: j.title, note: j.note || '', icon: j.icon, link: j.link || '', frequency: j.frequency === 'weekly' || j.frequency === 'monthly' ? j.frequency : 'daily' }); setEditing(j.id); };
   const save = async (e) => {
     e.preventDefault();
     const ok = await run(() => (editing === 'new' ? api.addDailyJob(venueId, form) : api.updateDailyJob(venueId, editing, form)));
@@ -63,7 +63,7 @@ export default function DailyJobsManager({ venueId, venueName }) {
   return (
     <div className="dj-manage">
       <p className="muted vm-small" style={{ margin: 0 }}>
-        From 11:00 each day the Venue Manager Portal opens a pop-up with these jobs, in this order. Only the jobs switched on are shown. A monthly job shows from the 1st of the month until it is ticked.
+        From 11:00 each day the Venue Manager Portal opens a pop-up with these jobs, in this order. Only the jobs switched on are shown. A weekly job shows from Monday, and a monthly job from the 1st, until it is ticked.
       </p>
       {error && <p className="error">{error}</p>}
       {data.jobs.length === 0 && editing !== 'new' && <p className="muted">No jobs yet for {venueName || data.venueName}. Add the first one below.</p>}
@@ -72,7 +72,7 @@ export default function DailyJobsManager({ venueId, venueName }) {
           <li key={j.id} className={`dj-mrow${j.enabled === false ? ' is-off' : ''}`}>
             <DailyJobIcon name={j.icon} size={40} />
             <div className="dj-mrow-main">
-              <strong>{j.title}{j.frequency === 'monthly' && <span className="dj-tag">Monthly</span>}</strong>
+              <strong>{j.title}{j.frequency === 'weekly' && <span className="dj-tag">Weekly</span>}{j.frequency === 'monthly' && <span className="dj-tag">Monthly</span>}</strong>
               {j.note && <span className="muted vm-small">{j.note}</span>}
               {j.link && <span className="muted vm-small dj-mlink">{j.link}</span>}
               <div className="dj-mrow-actions">
@@ -111,12 +111,17 @@ export default function DailyJobsManager({ venueId, venueName }) {
             <p className="muted vm-small">{editing === 'menu-prices-check' ? 'This monthly job always opens Food, drink & offers on this page.' : 'This job always opens the Social posts page.'}</p>
           ) : (
             <>
-            <label className="ll-field">How often
-              <select className="mm-input" value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })}>
-                <option value="daily">Every day</option>
-                <option value="monthly">Once a month (shows from the 1st until ticked)</option>
-              </select>
-            </label>
+            <div className="ll-field">
+              <span>How often</span>
+              <div className="dj-freq" role="group" aria-label="How often">
+                {[['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']].map(([v, l]) => (
+                  <label key={v} className="dj-freq-opt">
+                    <input type="checkbox" checked={form.frequency === v} onChange={() => setForm({ ...form, frequency: v })} /> {l}
+                  </label>
+                ))}
+              </div>
+              <span className="muted vm-small">Daily jobs show every day. Weekly jobs show from Monday until ticked. Monthly jobs show from the 1st until ticked.</span>
+            </div>
             <label className="ll-field">Link (optional)
               <input className="mm-input" value={form.link} maxLength={200} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="/venue-manager/summary or https://..." />
               <span className="muted vm-small">Adds an Open button. A page in this app starts with / (for example /venue-manager/summary); other sites need the full https:// address.</span>
