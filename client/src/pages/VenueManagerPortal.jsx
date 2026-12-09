@@ -8,6 +8,7 @@ import VenueTableBooking from '../components/VenueTableBooking.jsx';
 import VenueWebsiteMessages from '../components/VenueWebsiteMessages.jsx';
 import VenueMenu from '../components/VenueMenu.jsx';
 import OnOffFlag from '../components/OnOffFlag.jsx';
+import DailyJobsPopup from '../components/DailyJobsPopup.jsx';
 import { VenueMemberView } from './VenueMember.jsx';
 
 // Whether the selected venue runs memberships (venue.membershipEnabled is only
@@ -1918,6 +1919,9 @@ export default function VenueManagerPortal() {
           <SubscriptionNotice venue={selectedVenue} isAdmin={isAdmin} />
           {locked ? null : (
             <>
+              {selectedVenue && (
+                <DailyJobsPopup venueId={selectedVenue.id} venueName={selectedVenue.name} userId={user?.id} firstName={user?.firstName} hideSocial={!showSocial} />
+              )}
               {selectedVenueId && <CheckinCard venueId={selectedVenueId} />}
               {selectedVenueId && <BookingsCard venueId={selectedVenueId} />}
               {selectedVenueId && <RegisteredPlayersList key={`${selectedVenueId}-${memberRefresh}`} refreshTick={liveTick} venueId={selectedVenueId} bucket={bucket} onShowAll={() => setBucket(null)} onRemoved={() => {}} />}
@@ -1928,6 +1932,12 @@ export default function VenueManagerPortal() {
                     {pendingJoins > 0 && <span className="vm-bk-count" aria-label={`${pendingJoins} join request${pendingJoins === 1 ? '' : 's'} waiting`}>{pendingJoins}</span>}
                     <span aria-hidden="true">›</span>
                   </span>
+                </Link>
+              )}
+              {selectedVenue && (
+                <Link to={`/venue-manager/daily-jobs?venueId=${encodeURIComponent(selectedVenue.id)}`} className="card mk-link">
+                  <span>Daily jobs <span className="muted vm-small mk-link-sub">Manage the 11:00 jobs pop-up</span></span>
+                  <span aria-hidden="true">&rsaquo;</span>
                 </Link>
               )}
               {showSocial && (

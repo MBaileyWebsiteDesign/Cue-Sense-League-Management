@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import VenueTableCounts from '../components/VenueTableCounts.jsx';
+import DailyJobsManager from '../components/DailyJobsManager.jsx';
 import { useSetBreadcrumbs } from '../BreadcrumbContext.jsx';
 
 // Membership Management - Overall-Admin-only. First pass: create/rename/
@@ -282,6 +283,7 @@ function BarTagPanel({ venueId }) {
 
 function VenueCard({ venue, users, onChange, setError }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [jobsOpen, setJobsOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [membershipOn, setMembershipOn] = useState(venue.membershipEnabled !== false);
   const [savingMembership, setSavingMembership] = useState(false);
@@ -347,6 +349,18 @@ function VenueCard({ venue, users, onChange, setError }) {
       <VenueManagersPanel venue={venue} users={users} onChange={onChange} setError={setError} />
 
       <BarTagPanel venueId={venue.id} />
+
+      <div className="mm-settings">
+        <button type="button" className="ah-walkin-toggle mm-settings-toggle" aria-expanded={jobsOpen} onClick={() => setJobsOpen((o) => !o)}>
+          <span>Daily jobs pop-up</span>
+          <span aria-hidden="true">{jobsOpen ? '\u2212' : '+'}</span>
+        </button>
+        {jobsOpen && (
+          <div className="mm-settings-body">
+            <DailyJobsManager venueId={venue.id} venueName={venue.name} />
+          </div>
+        )}
+      </div>
 
       <div className="mm-settings">
         <button type="button" className="ah-walkin-toggle mm-settings-toggle" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((o) => !o)}>
