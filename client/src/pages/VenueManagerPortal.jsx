@@ -9,6 +9,8 @@ import VenueWebsiteMessages from '../components/VenueWebsiteMessages.jsx';
 import VenueMenu from '../components/VenueMenu.jsx';
 import OnOffFlag from '../components/OnOffFlag.jsx';
 import DailyJobsPopup from '../components/DailyJobsPopup.jsx';
+import DailyJobsManager from '../components/DailyJobsManager.jsx';
+import TodayJobsCard from '../components/TodayJobsCard.jsx';
 import { VenueMemberView } from './VenueMember.jsx';
 
 // Whether the selected venue runs memberships (venue.membershipEnabled is only
@@ -306,8 +308,8 @@ function RenewButtons({ player, busy, onRenew }) {
 // endpoint, which already returns everyone when `q` is blank), and Clear
 // brings the full list back. The header count always shows the venue's total
 // registered players, not the number of matches.
-// The list shows this many players at a time; "Show more" adds another page (Matt, 2026-10-10).
-const PLAYERS_PAGE = 10;
+// The list shows this many players at a time; "Show more" adds another page (Matt, 2026-10-10; cut from 10 to 4 on 2026-12-09 so Today's jobs sits higher up).
+const PLAYERS_PAGE = 4;
 
 function RegisteredPlayersList({ venueId, bucket = null, onShowAll, onRemoved, refreshTick = 0 }) {
   const membershipOn = useMembershipOn();
@@ -1925,6 +1927,7 @@ export default function VenueManagerPortal() {
               {selectedVenueId && <CheckinCard venueId={selectedVenueId} />}
               {selectedVenueId && <BookingsCard venueId={selectedVenueId} />}
               {selectedVenueId && <RegisteredPlayersList key={`${selectedVenueId}-${memberRefresh}`} refreshTick={liveTick} venueId={selectedVenueId} bucket={bucket} onShowAll={() => setBucket(null)} onRemoved={() => {}} />}
+              {selectedVenueId && <TodayJobsCard key={`jobs-${selectedVenueId}`} venueId={selectedVenueId} hideSocial={!showSocial} refreshTick={liveTick} />}
               {selectedVenue && (
                 <Link to={`/venue-manager/summary?venueId=${encodeURIComponent(selectedVenue.id)}`} className="card mk-link">
                   <span>Venue Summary <span className="muted vm-small mk-link-sub">Status and join requests</span></span>
@@ -1932,12 +1935,6 @@ export default function VenueManagerPortal() {
                     {pendingJoins > 0 && <span className="vm-bk-count" aria-label={`${pendingJoins} join request${pendingJoins === 1 ? '' : 's'} waiting`}>{pendingJoins}</span>}
                     <span aria-hidden="true">›</span>
                   </span>
-                </Link>
-              )}
-              {selectedVenue && (
-                <Link to={`/venue-manager/daily-jobs?venueId=${encodeURIComponent(selectedVenue.id)}`} className="card mk-link">
-                  <span>Daily jobs <span className="muted vm-small mk-link-sub">Manage the 11:00 jobs pop-up</span></span>
-                  <span aria-hidden="true">&rsaquo;</span>
                 </Link>
               )}
               {showSocial && (
@@ -2020,6 +2017,14 @@ export function VenueSummary() {
                 onApproved={() => setStatusRefresh((n) => n + 1)}
                 onMembershipChange={(id, on) => setVenue((v) => (v && v.id === id ? { ...v, membershipEnabled: on } : v))}
               />
+              <section className="card sx-card vm-panel">
+                <div className="vm-bk-band">
+                  <span className="vm-bk-band-title"><h2>Daily jobs</h2></span>
+                </div>
+                <div className="vm-panel-body">
+                  <DailyJobsManager key={`dj-${venue.id}`} venueId={venue.id} venueName={venue.name} />
+                </div>
+              </section>
               <VenueMenu key={`menu-${venue.id}`} venueId={venue.id} />
               <section className="card sx-card vm-panel">
                 <div className="vm-bk-band">

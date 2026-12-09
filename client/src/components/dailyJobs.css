@@ -48,3 +48,12 @@
 @keyframes dj-rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-width: 600px) { .dj-overlay { padding: 8px; } .dj-hero-text h2 { font-size: 1.2rem; } .dj-btn { flex: 1 1 auto; } }
 @media (prefers-reduced-motion: reduce) { .dj-overlay, .dj-panel { animation: none; } }
+
+/* To-do card on the Venue Manager Portal (Matt, 2026-12-09) */
+.dj-todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dj-todo-row { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--border); border-left: 5px solid var(--cta); border-radius: 10px; padding: 8px 10px; }
+.dj-todo-row.is-done { border-left-color: var(--secondary); background: #f3f9f4; }
+.dj-todo-row.is-done .dj-todo-text strong { text-decoration: line-through; color: var(--muted); }
+.dj-todo-check { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 48px; cursor: pointer; margin: 0; }
+.dj-todo-check input[type="checkbox"] { width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; flex: 0 0 auto; accent-color: var(--primary); }
+.dj-todo-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
