@@ -48,7 +48,6 @@ import { registerAskTheRefRoutes } from './routes/askTheRef.js';
 import { registerVenueEmailTestRoute, startMembershipExpiryEmailJob, expiryEmailSentAt, expiredEmailSentAt } from './venueEmails.js';
 import { registerLeaguePaymentEmailRoutes } from './leaguePaymentEmail.js';
 import { registerTopSpinSingleLeagueRoute } from './routes/registerTopSpinSingleLeague.js';
-import { registerMarketingReviewRoutes } from './routes/marketingReview.js';
 import { registerSocialPostsRoutes } from './routes/socialPosts.js';
 import { registerDailyJobsRoutes } from './routes/dailyJobs.js';
 import { registerServerPerformanceRoutes } from './routes/serverPerformance.js';
@@ -3185,7 +3184,6 @@ registerBookAllTablesRoute(app, {
   londonWallTimeToUtc,
 });
 
-registerMarketingReviewRoutes(app, { requireAdmin, requireVenueManager, assertVenueAccess, ApiError, asyncRoute, readDb, writeDb });
 registerServerPerformanceRoutes(app, { requireAdmin, asyncRoute, sendMail, emailHtml, escapeHtml, mailSettings });
 
 // Virtual Training profile (2026-10-25): the separate 3D training app records a

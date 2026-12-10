@@ -1833,8 +1833,6 @@ export default function VenueManagerPortal() {
   const membershipOn = !selectedVenue || selectedVenue.membershipEnabled !== false;
   // Locked (30 days after Paid was unticked): the cards are hidden for non-admins.
   const locked = !!(selectedVenue && selectedVenue.subscription && selectedVenue.subscription.locked) && !isAdmin;
-  // Marketing review link: the venue's own Venue Manager only, for venues with it switched on.
-  const showMarketing = !!(selectedVenue && selectedVenue.marketingReviewEnabled === true && user?.isVenueManager && !isAdmin);
   // Social posts link (Top Spin only): the server decides whether this account may see it (/social-posts/access).
   const [socialOn, setSocialOn] = useState(false);
   useEffect(() => {
@@ -1937,12 +1935,6 @@ export default function VenueManagerPortal() {
                     {pendingJoins > 0 && <span className="vm-bk-count" aria-label={`${pendingJoins} join request${pendingJoins === 1 ? '' : 's'} waiting`}>{pendingJoins}</span>}
                     <span aria-hidden="true">›</span>
                   </span>
-                </Link>
-              )}
-              {showMarketing && (
-                <Link to={`/venue-manager/marketing?venueId=${encodeURIComponent(selectedVenue.id)}`} className="card mk-link">
-                  <span>Marketing review</span>
-                  <span aria-hidden="true">›</span>
                 </Link>
               )}
               {showSocial && (
