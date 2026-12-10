@@ -74,6 +74,7 @@ const CheckIn = lazy(() => import('./pages/CheckIn.jsx'));
 const VenueMember = lazy(() => import('./pages/VenueMember.jsx'));
 const PublicVenueMenu = lazy(() => import('./pages/PublicVenueMenu.jsx'));
 const BarStaffPortal = lazy(() => import('./pages/BarStaffPortal.jsx'));
+const BarStaffSummary = lazy(() => import('./pages/BarStaffPortal.jsx').then((m) => ({ default: m.BarStaffSummary })));
 const BarStaffMember = lazy(() => import('./pages/BarStaffMember.jsx'));
 
 // Gates the standard "view the site" pages: any logged-in account (whatever
@@ -390,6 +391,7 @@ function AppShell() {
             <Route path="/venue-manager/social" element={<RequireVenueManager><SocialPosts /></RequireVenueManager>} />
             <Route path="/venue-manager/daily-jobs" element={<Navigate to="/venue-manager/summary" replace />} />
             <Route path="/bar-staff" element={<RequireBarStaff><BarStaffPortal /></RequireBarStaff>} />
+            <Route path="/bar-staff/summary" element={<RequireBarStaff><BarStaffSummary /></RequireBarStaff>} />
             <Route path="/bar-staff/players/:userId" element={<RequireBarStaff><BarStaffMember /></RequireBarStaff>} />
             {/* Bar NFC tag link - checks the logged-in player in at that venue. */}
             <Route path="/checkin/:token" element={<RequireLogin><CheckIn /></RequireLogin>} />

@@ -2,13 +2,14 @@
 // Bar Staff flag. It talks to /api/bar-staff/* (barStaffApi) and is limited to the venue(s) the
 // account is a member of. Features Bar Staff shouldn't have are removed here AND from
 // BAR_STAFF_ROUTES in server/src/index.js.
-import { createContext, useContext, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 import { useSetBreadcrumbs } from '../BreadcrumbContext.jsx';
 import { barStaffApi as api } from '../api.js';
 import VenueTableBooking from '../components/VenueTableBooking.jsx';
 import OnOffFlag from '../components/OnOffFlag.jsx';
+import { BarStaffMemberView } from './BarStaffMember.jsx';
 
 // Whether the selected venue runs memberships (venue.membershipEnabled is only
 // ever switched off with an explicit false). When off, every membership
@@ -1414,9 +1415,68 @@ function CheckinStatusChip({ status, renewalDate, small = false }) {
   return <span className={`ci-chip ${s.cls}${small ? ' ci-chip-small' : ''}`}>{small ? CHECKIN_SHORT[key] : s.text(renewalDate)}</span>;
 }
 
+// Pop-up (Matt, 2026-12-02, same as the Venue Manager Portal): when a player checks
+// in (bar tag / card) or signs up from the venue's code, the live stream says who,
+// and their membership screen opens over the portal - the same screen as tapping
+// their name in the list. Several arrivals queue up; closing one shows the next.
+// Can be switched off per device with the "Pop up" switch (remembered in this browser).
+const POPUP_PREF_KEY = 'cs.bs.checkinPopup';
+function readPopupPref() {
+  try { return localStorage.getItem(POPUP_PREF_KEY) !== 'off'; } catch { return true; }
+}
+
+function ArrivalPopup({ venueId, arrival, waiting, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const when = ukTime(arrival.at);
+  const badge = arrival.kind === 'registered' ? `New sign-up · ${when}` : `Just checked in · ${when}`;
+  return (
+    <div className="vmm-pop" role="dialog" aria-modal="true" aria-label="Player who just arrived" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="vmm-pop-panel">
+        <BarStaffMemberView key={arrival.userId} userId={arrival.userId} venueId={venueId} onClose={onClose} badge={badge} />
+        <div className="vmm-pop-foot">
+          <button type="button" className="btn btn-primary cs-btn-block" onClick={onClose}>
+            {waiting > 0 ? `Next (${waiting} more waiting)` : 'Close'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CheckinCard({ venueId }) {
   const membershipOn = useMembershipOn();
   const [today, setToday] = useState(null);
+  const [arrivals, setArrivals] = useState([]); // queue of { kind, userId, at } to pop up
+  const [popupOn, setPopupOn] = useState(readPopupPref);
+  const popupOnRef = useRef(popupOn);
+  popupOnRef.current = popupOn;
+  // userId -> when they last popped up. A new player signs up and is then checked in
+  // straight away (/RegisterTopSpin forwards to the check-in link), so a second arrival
+  // for the same player within a few minutes doesn't pop them up again.
+  const poppedRef = useRef(new Map());
+  const togglePopup = () => {
+    const next = !popupOn;
+    setPopupOn(next);
+    if (!next) setArrivals([]);
+    try { localStorage.setItem(POPUP_PREF_KEY, next ? 'on' : 'off'); } catch { /* private mode - just this visit */ }
+  };
+  const closeArrival = () => setArrivals((q) => q.slice(1));
+  const onStreamUpdate = (info) => {
+    loadToday();
+    if (!info || !info.userId || (info.kind !== 'checkin' && info.kind !== 'registered')) return;
+    if (!popupOnRef.current) return;
+    const now = Date.now();
+    const last = poppedRef.current.get(info.userId);
+    if (last && now - last < 5 * 60 * 1000) return;
+    poppedRef.current.set(info.userId, now);
+    setArrivals((q) => (q.some((a) => a.userId === info.userId)
+      ? q
+      : [...q, { kind: info.kind, userId: info.userId, at: info.at || new Date().toISOString() }]));
+  };
   const [error, setError] = useState('');
   const [showCleared, setShowCleared] = useState(false);
   const [armedClear, setArmedClear] = useState(false);
@@ -1449,7 +1509,7 @@ function CheckinCard({ venueId }) {
       .finally(() => setTodayBusy(false));
   };
   useEffect(() => {
-    setToday(null);
+    setToday(null); setArrivals([]);
     setShowCleared(false); setArmedClear(false); setArmedDelete(null);
     loadToday();
     const t = setInterval(loadToday, 30000);
@@ -1469,7 +1529,7 @@ function CheckinCard({ venueId }) {
       if (stopped || document.hidden) return;
       const mine = new AbortController();
       ctrl = mine;
-      api.streamVenueCheckins(venueId, { onUpdate: loadToday, signal: mine.signal })
+      api.streamVenueCheckins(venueId, { onUpdate: onStreamUpdate, signal: mine.signal })
         .catch(() => {})
         .finally(() => {
           if (!stopped && !mine.signal.aborted) retry = setTimeout(connect, 5000);
@@ -1512,6 +1572,9 @@ function CheckinCard({ venueId }) {
         {error && <p className="error">{error}</p>}
         <div className="ci-today-bar">
           <h3 className="ci-today-head">Today's check-ins</h3>
+          <label className="ci-pop-toggle" title="Open a player's screen automatically when they check in or sign up">
+            <input type="checkbox" checked={popupOn} onChange={togglePopup} /> Pop up
+          </label>
           {visible.length > 0 && (
             <button
               type="button"
@@ -1552,6 +1615,9 @@ function CheckinCard({ venueId }) {
           </button>
         )}
       </div>
+      {arrivals.length > 0 && (
+        <ArrivalPopup venueId={venueId} arrival={arrivals[0]} waiting={arrivals.length - 1} onClose={closeArrival} />
+      )}
     </section>
   );
 }
@@ -1710,19 +1776,20 @@ function SubscriptionNotice({ venue, isAdmin }) {
   );
 }
 
+// Layout (Matt, 2026-12-02, same as the Venue Manager Portal): Checked in, Table
+// bookings and Registered players on the main page; Status, Join requests and the
+// table booking settings moved to the Venue Summary sub-page (/bar-staff/summary,
+// BarStaffSummary below), linked at the bottom. A Status tile tapped there comes back
+// here as ?venueId=…&bucket=all|2|4|6 and filters Registered players, as before.
+const BUCKETS = { all: 'all', 2: 2, 4: 4, 6: 6 };
+
 export default function BarStaffPortal() {
   const { user, isAdmin } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [venues, setVenues] = useState(null);
   const [selectedVenueId, setSelectedVenueId] = useState('');
-  const [status, setStatus] = useState(null);
-  const [statusLoading, setStatusLoading] = useState(false);
+  const [pendingJoins, setPendingJoins] = useState(0);
   const [error, setError] = useState('');
-  // Bumped when a join request is approved so the status counts and the
-  // registered-players list reload with the new member.
-  const [memberRefresh, setMemberRefresh] = useState(0);
-  // Bumped when a player is removed so the Status counts reload (the Registered
-  // players list updates itself, so it isn't remounted and keeps its search).
-  const [statusRefresh, setStatusRefresh] = useState(0);
   // Bumped every 10 minutes (while the tab is showing) to quietly reload Status, Registered players and Join requests.
   const [liveTick, setLiveTick] = useState(0);
   // Which Status tile is selected: null / 'all' = everyone, 2 / 4 / 6 = due in
@@ -1735,7 +1802,7 @@ export default function BarStaffPortal() {
       setTimeout(() => {
         const el = document.getElementById('vm-registered-players');
         if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
+      }, 400);
     }
   };
 
@@ -1749,19 +1816,25 @@ export default function BarStaffPortal() {
     api.getMyManagedVenues()
       .then((v) => {
         setVenues(v);
-        if (v.length > 0) setSelectedVenueId(v[0].id);
+        const wanted = searchParams.get('venueId');
+        const start = v.find((x) => x.id === wanted) || v[0];
+        if (start) setSelectedVenueId(start.id);
+        const b = BUCKETS[searchParams.get('bucket')];
+        if (b !== undefined) {
+          pickBucket(b);
+          setSearchParams({}, { replace: true });
+        }
       })
       .catch((e) => setError(e.message));
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, []);
 
+  // Pending join requests, for the badge on the Venue Summary link.
   useEffect(() => {
-    if (!selectedVenueId || locked) return;
-    setStatusLoading(true);
-    api.getVenueManagerStatus(selectedVenueId)
-      .then(setStatus)
-      .catch((e) => setError(e.message))
-      .finally(() => setStatusLoading(false));
-  }, [selectedVenueId, memberRefresh, statusRefresh, locked]);
+    setPendingJoins(0);
+    if (!selectedVenueId || locked || typeof api.getVenueJoinRequests !== 'function') return;
+    api.getVenueJoinRequests(selectedVenueId).then((r) => setPendingJoins(Array.isArray(r) ? r.length : 0)).catch(() => {});
+  }, [selectedVenueId, liveTick, locked]);
 
   // 10-minute refresh: paused while the tab is hidden; if the 10 minutes have passed by the
   // time the tab is shown again, it refreshes straight away. (Checked in and Table bookings
@@ -1775,11 +1848,6 @@ export default function BarStaffPortal() {
     document.addEventListener('visibilitychange', onVisible);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
-  useEffect(() => {
-    if (liveTick === 0 || !selectedVenueId || locked) return;
-    api.getVenueManagerStatus(selectedVenueId).then(setStatus).catch(() => {});
-    /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, [liveTick]);
 
   return (
     <div className="sx-page portal-theme">
@@ -1824,12 +1892,90 @@ export default function BarStaffPortal() {
           <SubscriptionNotice venue={selectedVenue} isAdmin={isAdmin} />
           {locked ? null : (
             <>
-              <StatusBox status={status} loading={statusLoading} selected={bucket} onSelect={pickBucket} />
               {selectedVenueId && <CheckinCard venueId={selectedVenueId} />}
               {selectedVenueId && <BookingsCard venueId={selectedVenueId} />}
-              {selectedVenueId && <VenueTableBooking key={`tb-${selectedVenueId}`} venueId={selectedVenueId} apiObj={api} barStaff />}
-              {selectedVenue && <JoinRequestsCard key={selectedVenue.id} refreshTick={liveTick} venue={selectedVenue} onApproved={() => setMemberRefresh((n) => n + 1)} />}
-              {selectedVenueId && <RegisteredPlayersList key={`${selectedVenueId}-${memberRefresh}`} refreshTick={liveTick} venueId={selectedVenueId} bucket={bucket} onShowAll={() => setBucket(null)} onRemoved={() => setStatusRefresh((n) => n + 1)} />}
+              {selectedVenueId && <RegisteredPlayersList key={selectedVenueId} refreshTick={liveTick} venueId={selectedVenueId} bucket={bucket} onShowAll={() => setBucket(null)} onRemoved={() => {}} />}
+              {selectedVenue && (
+                <Link to={`/bar-staff/summary?venueId=${encodeURIComponent(selectedVenue.id)}`} className="card mk-link">
+                  <span>Venue Summary <span className="muted vm-small mk-link-sub">Status and join requests</span></span>
+                  <span className="mk-link-end">
+                    {pendingJoins > 0 && <span className="vm-bk-count" aria-label={`${pendingJoins} join request${pendingJoins === 1 ? '' : 's'} waiting`}>{pendingJoins}</span>}
+                    <span aria-hidden="true">›</span>
+                  </span>
+                </Link>
+              )}
+            </>
+          )}
+        </MembershipOnContext.Provider>
+      )}
+    </div>
+  );
+}
+
+// Venue Summary sub-page (/bar-staff/summary?venueId=…, Matt 2026-12-02, same as the
+// Venue Manager one): Status tiles, Join requests and the table booking settings, moved
+// off the main Bar Staff page. Tapping a Status tile goes back to the main page with
+// Registered players filtered to that group.
+export function BarStaffSummary() {
+  const { isAdmin } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const venueId = searchParams.get('venueId') || '';
+  const [venue, setVenue] = useState(null);
+  const [status, setStatus] = useState(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusRefresh, setStatusRefresh] = useState(0);
+  const [error, setError] = useState('');
+  const back = venueId ? `/bar-staff?venueId=${encodeURIComponent(venueId)}` : '/bar-staff';
+  useSetBreadcrumbs([{ label: 'Home', to: '/' }, { label: 'Bar Staff Portal', to: back }, { label: 'Venue Summary' }]);
+
+  useEffect(() => {
+    api.getMyManagedVenues()
+      .then((list) => {
+        const v = list.find((x) => x.id === venueId) || list[0] || null;
+        if (!v) setError("You aren't a member of a venue yet.");
+        setVenue(v);
+      })
+      .catch((e) => setError(e.message));
+  }, [venueId]);
+
+  const locked = !!(venue && venue.subscription && venue.subscription.locked) && !isAdmin;
+  useEffect(() => {
+    if (!venue || locked) return;
+    setStatusLoading(true);
+    api.getVenueManagerStatus(venue.id)
+      .then(setStatus)
+      .catch((e) => setError(e.message))
+      .finally(() => setStatusLoading(false));
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [venue && venue.id, statusRefresh, locked]);
+
+  const openBucket = (value) => {
+    if (value === null || !venue) return;
+    navigate(`/bar-staff?venueId=${encodeURIComponent(venue.id)}&bucket=${value}`);
+  };
+
+  return (
+    <div className="sx-page portal-theme">
+      <div className="au-head">
+        <Link to={back} className="msg-icon-btn" aria-label="Back to the Bar Staff Portal">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </Link>
+        <span className="vm-title">
+          <h1>Venue Summary</h1>
+          {venue && <span className="muted">{venue.name}</span>}
+        </span>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {!venue && !error && <p>Loading…</p>}
+      {venue && (
+        <MembershipOnContext.Provider value={venue.membershipEnabled !== false}>
+          <SubscriptionNotice venue={venue} isAdmin={isAdmin} />
+          {!locked && (
+            <>
+              <StatusBox status={status} loading={statusLoading} selected={null} onSelect={openBucket} />
+              <JoinRequestsCard key={venue.id} venue={venue} onApproved={() => setStatusRefresh((n) => n + 1)} />
+              <VenueTableBooking key={`tb-${venue.id}`} venueId={venue.id} apiObj={api} barStaff />
             </>
           )}
         </MembershipOnContext.Provider>
