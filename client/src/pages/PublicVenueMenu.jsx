@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { nextPollDelay } from '../quietHours.js';
 import './publicVenueMenu.css';
 
 // Standalone, unauthenticated food, drink and offers page for one venue, made to
@@ -30,7 +31,7 @@ export default function PublicVenueMenu() {
           if (e.status === 404) setData(null);
           setError(e.status === 404 ? e.message : 'Unable to refresh just now.');
         })
-        .finally(() => { if (live) { clearTimeout(timer); timer = setTimeout(() => { if (!document.hidden) poll(); }, POLL_MS); } });
+        .finally(() => { if (live) { clearTimeout(timer); timer = setTimeout(() => { if (!document.hidden) poll(); }, nextPollDelay(POLL_MS)); } });
     };
     const onVisible = () => { if (!document.hidden) poll(); };
     document.addEventListener('visibilitychange', onVisible);

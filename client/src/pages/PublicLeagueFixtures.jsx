@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { nextPollDelay } from '../quietHours.js';
 import './publicPages.css';
 
 // Standalone, unauthenticated "League Fixtures" board for a whole league -
@@ -39,7 +40,7 @@ export default function PublicLeagueFixtures() {
           setError(err.message);
         })
         .finally(() => {
-          if (mountedRef.current) timer = setTimeout(poll, POLL_INTERVAL_MS);
+          if (mountedRef.current) timer = setTimeout(poll, nextPollDelay(POLL_INTERVAL_MS));
         });
     };
     poll();

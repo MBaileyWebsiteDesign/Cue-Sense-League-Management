@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { isQuietHours, nextPollDelay } from '../quietHours.js';
 import './arena.css';
 
 // Standalone big-display board for a venue TV/monitor - like StreamOverlay
@@ -55,7 +56,7 @@ export default function Arena() {
           setError(err.message);
         })
         .finally(() => {
-          if (mountedRef.current) timer = setTimeout(poll, POLL_INTERVAL_MS);
+          if (mountedRef.current) timer = setTimeout(poll, nextPollDelay(POLL_INTERVAL_MS));
         });
     };
     poll();
@@ -71,6 +72,7 @@ export default function Arena() {
   // browser error page on the screen.
   useEffect(() => {
     const t = setInterval(() => {
+      if (isQuietHours()) return; // overnight quiet hours: no reload either
       fetch(window.location.href, { cache: 'no-store' })
         .then((r) => { if (r.ok) window.location.reload(); })
         .catch(() => {});
