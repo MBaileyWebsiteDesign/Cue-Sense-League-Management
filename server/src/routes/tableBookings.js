@@ -150,6 +150,10 @@ export function registerTableBookingRoutes(app, {
       maxDaysAhead: int(raw.maxDaysAhead, 1, 90, DEFAULTS.maxDaysAhead),
       maxActive: int(raw.maxActive, 1, 20, DEFAULTS.maxActive),
       bufferMinutes: int(raw.bufferMinutes, 0, 30, 0),
+      // Customers can't move or cancel online within this many minutes of the start (0 = no cut-off).
+      cancelCutoffMinutes: int(raw.cancelCutoffMinutes, 0, 1440, 0),
+      // Email the venue when a customer books, moves or cancels ('' = off).
+      notifyEmail: typeof raw.notifyEmail === 'string' && EMAIL_RE.test(raw.notifyEmail.trim()) ? raw.notifyEmail.trim().slice(0, 120) : '',
       tables,
       policy: str(raw.policy, 2000),
       payNote: str(raw.payNote, 300),
@@ -339,6 +343,16 @@ export function registerTableBookingRoutes(app, {
     return { type: hit[0], number: hit[1], startIso: startAt.toISOString(), endIso: new Date(endMs).toISOString(), day };
   }
 
+  // Customers can't change a booking online inside the venue's cut-off.
+  const cutoffLabel = (m) => (m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} minutes`);
+  function assertCustomerCanChange(s, b, verb) {
+    const left = Date.parse(b.start) - clock();
+    if (left <= 0) throw new ApiError(400, 'That booking has already started.');
+    if (s.cancelCutoffMinutes && left < s.cancelCutoffMinutes * 60000) {
+      throw new ApiError(400, `Bookings can't be ${verb} online in the ${cutoffLabel(s.cancelCutoffMinutes)} before they start. Please contact the venue.`);
+    }
+  }
+
   // ---------------- Emails ----------------
   function bookingEmail(what, { to, name, venue, b, manageLink, manageText }) {
     if (!to) return;
@@ -378,10 +392,31 @@ export function registerTableBookingRoutes(app, {
     // Best-effort - sendMail never throws, and the booking never waits on it.
     Promise.resolve(sendMail({ to, toName: name, subject: `${heading} - ${venue.name}`, text, html })).catch(() => {});
   }
+  // Email the venue (settings.notifyEmail) when a customer books, moves or cancels.
+  function emailVenue(db, what, venue, b) {
+    const s = settingsOf(venue);
+    if (!s.notifyEmail) return;
+    const heading = { booked: 'New table booking', moved: 'Table booking moved', cancelled: 'Table booking cancelled by the customer' }[what];
+    if (!heading) return;
+    let who = 'Customer'; let contact = [];
+    if (b.kind === 'guest' && b.guest) { who = `${b.guest.name} (website, not signed in)`; contact = [['Phone', b.guest.phone], ['Email', b.guest.email]]; }
+    else if (b.kind === 'player') {
+      const u = db.users.find((x) => x.id === b.userId);
+      who = u ? `${u.firstName} ${u.lastName}`.trim() + ' (member)' : 'Member';
+      if (u) contact = [['Phone', u.phone || ''], ['Email', u.email || '']];
+    }
+    const when = `${dayLong(localDay(b.start))}, ${localHM(b.start)}–${localHM(b.end)} (${lenLabel(Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60000))})`;
+    const lines = [['Customer', who], ...contact.filter(([, v]) => v), ['Table', labelFor(s, b.type, b.tableNumber)], ['When', when]];
+    const rows = lines.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#555">${escapeHtml(k)}</td><td style="padding:4px 0"><strong>${escapeHtml(v)}</strong></td></tr>`).join('');
+    const html = emailHtml(heading, [`<table style="border-collapse:collapse;margin:8px 0 12px">${rows}</table>`, '<p style="color:#555;font-size:13px">All bookings are in the Venue portal (Table booking card).</p>'].join('\n'));
+    const text = [heading, '', ...lines.map(([k, v]) => `${k}: ${v}`), '', 'All bookings are in the Venue portal (Table booking card).'].join('\n');
+    Promise.resolve(sendMail({ to: s.notifyEmail, toName: venue.name, subject: `${heading}: ${labelFor(s, b.type, b.tableNumber)}, ${localDay(b.start)} ${localHM(b.start)} - ${venue.name}`, text, html })).catch(() => {});
+  }
   const guestManageLink = (s, b, token) => (s.guest.manageUrl && token
     ? `${s.guest.manageUrl}${s.guest.manageUrl.includes('?') ? '&' : '?'}booking=${encodeURIComponent(b.id)}&token=${encodeURIComponent(token)}`
     : '');
   function emailCustomer(db, what, venue, b, req, token) {
+    if (what !== 'venueCancelled') emailVenue(db, what, venue, b);
     if (b.kind === 'guest' && b.guest) {
       const s = settingsOf(venue);
       bookingEmail(what, { to: b.guest.email, name: b.guest.name, venue, b, manageLink: guestManageLink(s, b, token) });
@@ -398,7 +433,7 @@ export function registerTableBookingRoutes(app, {
   const playerVenueOut = (v, s, user) => ({
     id: v.id, name: v.name, types: customerTypes(v, s), tables: customerTables(s), days: bookableDays(user, v, s),
     maxMinutes: s.maxMinutes, maxDaysAhead: s.maxDaysAhead, maxActive: s.maxActive,
-    bufferMinutes: s.bufferMinutes, policy: s.policy, payNote: s.payNote,
+    bufferMinutes: s.bufferMinutes, policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes,
   });
 
   app.get('/api/users/me/table-booking/venues', requireAuth, asyncRoute((req, res) => {
@@ -486,7 +521,7 @@ export function registerTableBookingRoutes(app, {
 
   function moveBooking(db, venue, s, b, body, actor) {
     if (b.status !== 'active') throw new ApiError(400, 'That booking was cancelled.');
-    if (Date.parse(b.start) <= clock()) throw new ApiError(400, 'That booking has already started.');
+    assertCustomerCanChange(s, b, 'moved');
     const cands = candidates(venue, s, { table: body.table, type: body.type || (named(s) ? undefined : b.type), guest: b.kind === 'guest' });
     const p = placeCustomer(db, venue, s, { cands, start: body.start, minutes: body.minutes, ignoreId: b.id });
     const before = `${labelFor(s, b.type, b.tableNumber)} ${localDay(b.start)} ${localHM(b.start)}`;
@@ -511,7 +546,9 @@ export function registerTableBookingRoutes(app, {
     const db = readDb();
     const b = ownBooking(db, req, req.params.id);
     if (b.status !== 'active') throw new ApiError(400, 'That booking was already cancelled.');
-    if (Date.parse(b.start) <= clock()) throw new ApiError(400, 'That booking has already started.');
+    const cv = db.venues.find((x) => x.id === b.venueId);
+    if (cv) assertCustomerCanChange(settingsOf(cv), b, 'cancelled');
+    else if (Date.parse(b.start) <= clock()) throw new ApiError(400, 'That booking has already started.');
     b.status = 'cancelled';
     b.cancelledAt = new Date(clock()).toISOString();
     b.cancelledBy = `${req.auth.user.firstName} ${req.auth.user.lastName}`;
@@ -565,7 +602,7 @@ export function registerTableBookingRoutes(app, {
       venue: { id: venue.id, name: venue.name },
       types: guestTypes(venue, s), tables: customerTables(s, { guest: true }), days: guestDays(s),
       maxMinutes: s.maxMinutes, maxDaysAhead: s.maxDaysAhead, bufferMinutes: s.bufferMinutes,
-      policy: s.policy, payNote: s.payNote,
+      policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes,
     });
   }));
 
@@ -633,7 +670,7 @@ export function registerTableBookingRoutes(app, {
     const { db, venue, s } = guestVenue(req);
     const b = guestBooking(db, venue, req.params.id, body.token);
     if (b.status !== 'active') throw new ApiError(400, 'That booking was already cancelled.');
-    if (Date.parse(b.start) <= clock()) throw new ApiError(400, 'That booking has already started.');
+    assertCustomerCanChange(s, b, 'cancelled');
     b.status = 'cancelled';
     b.cancelledAt = new Date(clock()).toISOString();
     b.cancelledBy = `${b.guest.name} (website)`;
@@ -750,7 +787,7 @@ export function registerTableBookingRoutes(app, {
       ...memberOut(user, info),
       tables: customerTables(s), days: bookableDays(user, venue, s),
       maxMinutes: s.maxMinutes, maxDaysAhead: s.maxDaysAhead, maxActive: s.maxActive, bufferMinutes: s.bufferMinutes,
-      policy: s.policy, payNote: s.payNote,
+      policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes,
     });
   }));
 
@@ -860,6 +897,7 @@ export function registerTableBookingRoutes(app, {
     intField('maxDaysAhead', 1, 90);
     intField('maxActive', 1, 20);
     intField('bufferMinutes', 0, 30, STEP_MIN);
+    intField('cancelCutoffMinutes', 0, 1440, 15);
     if (body.tables !== undefined) {
       if (!Array.isArray(body.tables) || body.tables.length > 50) throw new ApiError(400, 'tables must be a list');
       const counts = venueTableCounts(venue);
@@ -873,6 +911,11 @@ export function registerTableBookingRoutes(app, {
     }
     if (body.policy !== undefined) next.policy = str(body.policy, 2000);
     if (body.payNote !== undefined) next.payNote = str(body.payNote, 300);
+    if (body.notifyEmail !== undefined) {
+      const e = str(body.notifyEmail, 120);
+      if (e && !EMAIL_RE.test(e)) throw new ApiError(400, 'The booking notification email address is not valid.');
+      next.notifyEmail = e;
+    }
     if (body.guest !== undefined) {
       const g = body.guest || {};
       if (g.enabled !== undefined) next.guest.enabled = g.enabled === true;
@@ -891,7 +934,7 @@ export function registerTableBookingRoutes(app, {
     venue.tableBooking = next;
     recordAudit(db, {
       actor: req.adminSession.label, action: 'venue.table_booking_settings', targetType: 'venue', targetId: venue.id,
-      details: `Updated table booking settings for "${venue.name}" (${next.enabled ? 'on' : 'off'}, max ${next.maxMinutes} min, ${next.maxDaysAhead} days ahead, ${next.maxActive} active per customer, ${next.bufferMinutes} min changeover, ${next.tables.length} named tables, website booking ${next.guest.enabled ? 'on' : 'off'})`,
+      details: `Updated table booking settings for "${venue.name}" (${next.enabled ? 'on' : 'off'}, max ${next.maxMinutes} min, ${next.maxDaysAhead} days ahead, ${next.maxActive} active per customer, ${next.bufferMinutes} min changeover, ${next.cancelCutoffMinutes ? `${next.cancelCutoffMinutes} min cancel cut-off` : 'no cancel cut-off'}, venue emails ${next.notifyEmail ? 'on' : 'off'}, ${next.tables.length} named tables, website booking ${next.guest.enabled ? 'on' : 'off'})`,
     });
     writeDb(db);
     res.json({ settings: settingsOf(venue) });
