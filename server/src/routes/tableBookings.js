@@ -143,15 +143,18 @@ export function registerTableBookingRoutes(app, {
       membersOnly: typeof t.membersOnly === 'boolean' ? t.membersOnly : t.type === 'bar',
     }));
     const g = raw.guest && typeof raw.guest === 'object' ? raw.guest : {};
+    const step = raw.lengthStepMinutes === 60 ? 60 : SLOT_MIN;
     return {
       enabled: raw.enabled === true,
       hours,
-      maxMinutes: mm - (mm % SLOT_MIN),
+      maxMinutes: Math.max(step, mm - (mm % step)),
       maxDaysAhead: int(raw.maxDaysAhead, 1, 90, DEFAULTS.maxDaysAhead),
       maxActive: int(raw.maxActive, 1, 20, DEFAULTS.maxActive),
       bufferMinutes: int(raw.bufferMinutes, 0, 30, 0),
       // Customers can't move or cancel online within this many minutes of the start (0 = no cut-off).
       cancelCutoffMinutes: int(raw.cancelCutoffMinutes, 0, 1440, 0),
+      // Customers book lengths in steps of this many minutes: 30 (30 min, 1 hr, 1 hr 30...) or 60 (1 hr, 2 hr...).
+      lengthStepMinutes: step,
       // Email the venue when a customer books, moves or cancels ('' = off).
       notifyEmail: typeof raw.notifyEmail === 'string' && EMAIL_RE.test(raw.notifyEmail.trim()) ? raw.notifyEmail.trim().slice(0, 120) : '',
       tables,
@@ -293,6 +296,9 @@ export function registerTableBookingRoutes(app, {
         while (blocks < cap && tableFree(list, t, n, startMs, startMs + (blocks + 1) * SLOT_MS, ignoreId, buf)) blocks++;
         if (blocks > best) best = blocks;
       }
+      // Only whole steps can be booked (e.g. 1 hr, 2 hr when the venue books by the hour).
+      const per = settings.lengthStepMinutes / SLOT_MIN;
+      best -= best % per;
       // Follow-on times only appear when something can actually be booked.
       if (best === 0 && m % SLOT_MIN !== 0) continue;
       slots.push({ time, maxBlocks: best });
@@ -318,9 +324,9 @@ export function registerTableBookingRoutes(app, {
     if (!dt || Number(String(start).slice(14, 16)) % STEP_MIN !== 0) throw new ApiError(400, 'Choose one of the start times shown.');
     return dt;
   }
-  function parseMinutes(minutes, max) {
+  function parseMinutes(minutes, max, step = SLOT_MIN) {
     const mins = Number(minutes);
-    if (!Number.isInteger(mins) || mins < SLOT_MIN || mins % SLOT_MIN !== 0) throw new ApiError(400, 'Length must be in 30 minute blocks.');
+    if (!Number.isInteger(mins) || mins < step || mins % step !== 0) throw new ApiError(400, step === 60 ? 'Bookings here are by the hour (1 hour, 2 hours and so on).' : 'Length must be in 30 minute blocks.');
     if (mins > max) throw new ApiError(400, `The longest booking here is ${max} minutes.`);
     return mins;
   }
@@ -328,7 +334,7 @@ export function registerTableBookingRoutes(app, {
   // Check a customer request and find the table it lands on.
   function placeCustomer(db, venue, s, { cands, start, minutes, ignoreId }) {
     const startAt = parseStart(start);
-    const mins = parseMinutes(minutes, s.maxMinutes);
+    const mins = parseMinutes(minutes, s.maxMinutes, s.lengthStepMinutes);
     const day = String(start).slice(0, 10);
     const now = clock();
     if (startAt.getTime() <= now) throw new ApiError(400, 'That start time has already passed.');
@@ -433,7 +439,7 @@ export function registerTableBookingRoutes(app, {
   const playerVenueOut = (v, s, user) => ({
     id: v.id, name: v.name, types: customerTypes(v, s), tables: customerTables(s), days: bookableDays(user, v, s),
     maxMinutes: s.maxMinutes, maxDaysAhead: s.maxDaysAhead, maxActive: s.maxActive,
-    bufferMinutes: s.bufferMinutes, policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes,
+    bufferMinutes: s.bufferMinutes, policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes, lengthStepMinutes: s.lengthStepMinutes,
   });
 
   app.get('/api/users/me/table-booking/venues', requireAuth, asyncRoute((req, res) => {
@@ -602,7 +608,7 @@ export function registerTableBookingRoutes(app, {
       venue: { id: venue.id, name: venue.name },
       types: guestTypes(venue, s), tables: customerTables(s, { guest: true }), days: guestDays(s),
       maxMinutes: s.maxMinutes, maxDaysAhead: s.maxDaysAhead, bufferMinutes: s.bufferMinutes,
-      policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes,
+      policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes, lengthStepMinutes: s.lengthStepMinutes,
     });
   }));
 
@@ -787,7 +793,7 @@ export function registerTableBookingRoutes(app, {
       ...memberOut(user, info),
       tables: customerTables(s), days: bookableDays(user, venue, s),
       maxMinutes: s.maxMinutes, maxDaysAhead: s.maxDaysAhead, maxActive: s.maxActive, bufferMinutes: s.bufferMinutes,
-      policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes,
+      policy: s.policy, payNote: s.payNote, cancelCutoffMinutes: s.cancelCutoffMinutes, lengthStepMinutes: s.lengthStepMinutes,
     });
   }));
 
@@ -898,6 +904,11 @@ export function registerTableBookingRoutes(app, {
     intField('maxActive', 1, 20);
     intField('bufferMinutes', 0, 30, STEP_MIN);
     intField('cancelCutoffMinutes', 0, 1440, 15);
+    if (body.lengthStepMinutes !== undefined) {
+      if (body.lengthStepMinutes !== 30 && body.lengthStepMinutes !== 60) throw new ApiError(400, 'lengthStepMinutes must be 30 or 60');
+      next.lengthStepMinutes = body.lengthStepMinutes;
+      if (next.maxMinutes && next.maxMinutes % body.lengthStepMinutes !== 0) throw new ApiError(400, 'The longest booking must be a whole number of hours when booking by the hour.');
+    }
     if (body.tables !== undefined) {
       if (!Array.isArray(body.tables) || body.tables.length > 50) throw new ApiError(400, 'tables must be a list');
       const counts = venueTableCounts(venue);
@@ -934,7 +945,7 @@ export function registerTableBookingRoutes(app, {
     venue.tableBooking = next;
     recordAudit(db, {
       actor: req.adminSession.label, action: 'venue.table_booking_settings', targetType: 'venue', targetId: venue.id,
-      details: `Updated table booking settings for "${venue.name}" (${next.enabled ? 'on' : 'off'}, max ${next.maxMinutes} min, ${next.maxDaysAhead} days ahead, ${next.maxActive} active per customer, ${next.bufferMinutes} min changeover, ${next.cancelCutoffMinutes ? `${next.cancelCutoffMinutes} min cancel cut-off` : 'no cancel cut-off'}, venue emails ${next.notifyEmail ? 'on' : 'off'}, ${next.tables.length} named tables, website booking ${next.guest.enabled ? 'on' : 'off'})`,
+      details: `Updated table booking settings for "${venue.name}" (${next.enabled ? 'on' : 'off'}, max ${next.maxMinutes} min, ${next.maxDaysAhead} days ahead, ${next.maxActive} active per customer, ${next.bufferMinutes} min changeover, ${next.cancelCutoffMinutes ? `${next.cancelCutoffMinutes} min cancel cut-off` : 'no cancel cut-off'}, lengths in ${next.lengthStepMinutes === 60 ? '1 hour' : '30 minute'} steps, venue emails ${next.notifyEmail ? 'on' : 'off'}, ${next.tables.length} named tables, website booking ${next.guest.enabled ? 'on' : 'off'})`,
     });
     writeDb(db);
     res.json({ settings: settingsOf(venue) });

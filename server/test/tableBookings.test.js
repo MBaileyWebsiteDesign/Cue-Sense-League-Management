@@ -436,3 +436,26 @@ test('settings save validates the cut-off and the venue email address', () => {
   assert.equal(ok.out.settings.cancelCutoffMinutes, 60);
   assert.equal(ok.out.settings.notifyEmail, 'info@example.co.uk');
 });
+
+test('venues can take bookings by the hour only', () => {
+  const h = harness({ settings: { lengthStepMinutes: 60 } });
+  const info = h.call('GET /api/public/table-booking', { ...h.site }).out;
+  assert.equal(info.lengthStepMinutes, 60);
+  const half = h.guestBook({ table: 'english-13', start: '2026-11-04T18:00', minutes: 90 });
+  assert.equal(half.error.status, 400);
+  assert.match(half.error.message, /by the hour/);
+  assert.equal(h.guestBook({ table: 'english-13', start: '2026-11-04T18:00', minutes: 60 }).status, 201);
+  // Every offered length is a whole number of hours.
+  const av = h.call('GET /api/public/table-booking/availability', { ...h.site, query: { table: 'english-13', day: '2026-11-04' } }).out;
+  assert.ok(av.slots.every((s) => s.maxBlocks % 2 === 0));
+});
+
+test('settings save accepts 30 or 60 minute length steps only', () => {
+  const h = harness();
+  const save = (body) => h.call('POST /api/venue-manager/venues/:id/table-booking', { adminSession: { label: 'Admin' }, params: { id: 'v1' }, body });
+  assert.equal(save({ lengthStepMinutes: 45 }).error.status, 400);
+  const ok = save({ lengthStepMinutes: 60, maxMinutes: 120 });
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.out.settings.lengthStepMinutes, 60);
+  assert.equal(h.call('GET /api/public/table-booking', { ...h.site }).out.lengthStepMinutes, 60);
+});
