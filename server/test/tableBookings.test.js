@@ -392,3 +392,47 @@ test('settings keep the members-only tick for each named table', () => {
   assert.equal(t[1].membersOnly, false);
   assert.equal(t[2].membersOnly, true);
 });
+
+test('venue gets an email when a customer books, moves or cancels (when an address is set)', () => {
+  const h = harness({ settings: { notifyEmail: 'bar@example.com' } });
+  const r = h.guestBook({ table: 'english-13', start: '2026-11-04T18:00', minutes: 60 });
+  const toVenue = () => h.mails.filter((m) => m.to === 'bar@example.com');
+  assert.equal(toVenue().length, 1);
+  assert.match(toVenue()[0].subject, /New table booking: Table 13/);
+  assert.match(toVenue()[0].text, /07700 900123/);
+  h.call('POST /api/public/table-booking/bookings/:id/move', { ...h.site, params: { id: r.out.booking.id }, body: { token: r.out.token, table: 'english-13', start: '2026-11-04T20:00', minutes: 60 } });
+  h.call('POST /api/public/table-booking/bookings/:id/cancel', { ...h.site, params: { id: r.out.booking.id }, body: { token: r.out.token } });
+  assert.deepEqual(toVenue().map((m) => m.subject.split(':')[0]), ['New table booking', 'Table booking moved', 'Table booking cancelled by the customer']);
+});
+
+test('no venue email when no address is set', () => {
+  const h = harness();
+  h.guestBook({ table: 'english-13', start: '2026-11-04T18:00', minutes: 60 });
+  assert.equal(h.mails.length, 1);
+  assert.equal(h.mails[0].to, 'jo@example.com');
+});
+
+test('cancellation cut-off stops customers moving or cancelling close to the start, not staff', () => {
+  const h = harness({ settings: { cancelCutoffMinutes: 60 } });
+  const r = h.guestBook({ table: 'english-13', start: '2026-11-03T13:30', minutes: 60 }); // now is 12:00
+  assert.equal(r.status, 201);
+  h.advance(45 * 60000); // 12:45, 45 minutes before the start
+  const c = h.call('POST /api/public/table-booking/bookings/:id/cancel', { ...h.site, params: { id: r.out.booking.id }, body: { token: r.out.token } });
+  assert.equal(c.error.status, 400);
+  assert.match(c.error.message, /1 hour before/);
+  const m = h.call('POST /api/public/table-booking/bookings/:id/move', { ...h.site, params: { id: r.out.booking.id }, body: { token: r.out.token, table: 'english-13', start: '2026-11-03T20:00', minutes: 60 } });
+  assert.equal(m.error.status, 400);
+  const staff = h.call('POST /api/venue-manager/table-bookings/:id/cancel', { adminSession: { label: 'Bar' }, params: { id: r.out.booking.id } });
+  assert.equal(staff.error, undefined);
+});
+
+test('settings save validates the cut-off and the venue email address', () => {
+  const h = harness();
+  const save = (body) => h.call('POST /api/venue-manager/venues/:id/table-booking', { adminSession: { label: 'Admin' }, params: { id: 'v1' }, body });
+  assert.equal(save({ cancelCutoffMinutes: 50 }).error.status, 400);
+  assert.equal(save({ notifyEmail: 'not-an-email' }).error.status, 400);
+  const ok = save({ cancelCutoffMinutes: 60, notifyEmail: 'info@example.co.uk' });
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.out.settings.cancelCutoffMinutes, 60);
+  assert.equal(ok.out.settings.notifyEmail, 'info@example.co.uk');
+});

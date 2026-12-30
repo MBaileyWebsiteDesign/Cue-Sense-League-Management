@@ -19,6 +19,8 @@ const OPEN_OPTS = times(0, 23 * 60 + 30);
 const CLOSE_OPTS = [...times(30, 23 * 60 + 30), '24:00'];
 const LEN_OPTS = Array.from({ length: 16 }, (_, i) => (i + 1) * 30);
 const BUFFER_OPTS = [0, 5, 10, 15, 20, 30];
+const CUTOFF_OPTS = [0, 15, 30, 60, 120, 240, 1440];
+const cutoffText = (m) => (m === 0 ? 'No cut-off' : m < 60 ? `${m} min before` : m === 1440 ? '24 hours before' : `${m / 60} hour${m === 60 ? '' : 's'} before`);
 const lenLabel = (mins) => { const h = Math.floor(mins / 60); const m = mins % 60; return h === 0 ? `${m} min` : m === 0 ? `${h} hr` : `${h} hr ${m} min`; };
 const todayUk = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
 const addDays = (d, n) => { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10); };
@@ -86,7 +88,7 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
       });
       const r = await tbApi.saveVenueTableBooking(venueId, {
         hours: form.hours, maxMinutes: Number(form.maxMinutes), maxDaysAhead: Number(form.maxDaysAhead), maxActive: Number(form.maxActive),
-        bufferMinutes: Number(form.bufferMinutes), tables, policy: form.policy, payNote: form.payNote,
+        bufferMinutes: Number(form.bufferMinutes), cancelCutoffMinutes: Number(form.cancelCutoffMinutes || 0), notifyEmail: form.notifyEmail || '', tables, policy: form.policy, payNote: form.payNote,
         guest: { enabled: form.guestEnabled, origins: form.guestOrigins, manageUrl: form.guestManageUrl },
       });
       setInfo((i) => ({ ...i, settings: r.settings }));
@@ -180,6 +182,14 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
                 <select className="mm-input" value={form.bufferMinutes} onChange={(e) => setForm((f) => ({ ...f, bufferMinutes: e.target.value }))}>
                   {BUFFER_OPTS.map((m) => <option key={m} value={m}>{m === 0 ? 'None' : `${m} min`}</option>)}
                 </select>
+              </label>
+              <label className="ll-field">Customers can move or cancel online until
+                <select className="mm-input" value={form.cancelCutoffMinutes ?? 0} onChange={(e) => setForm((f) => ({ ...f, cancelCutoffMinutes: e.target.value }))}>
+                  {CUTOFF_OPTS.map((m) => <option key={m} value={m}>{cutoffText(m)}</option>)}
+                </select>
+              </label>
+              <label className="ll-field">Email the venue about bookings (leave blank for none)
+                <input className="mm-input" type="email" placeholder="info@example.co.uk" value={form.notifyEmail ?? ''} onChange={(e) => setForm((f) => ({ ...f, notifyEmail: e.target.value }))} />
               </label>
             </div>
 
