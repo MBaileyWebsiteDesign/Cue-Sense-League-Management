@@ -87,10 +87,12 @@ export default function TableBookingCard() {
 
   const slot = avail && time ? avail.slots.find((s) => s.time === time) : null;
   const maxBlocks = slot ? slot.maxBlocks : 0;
+  // Venues can take bookings by the hour only (lengths in 2 x 30 minute blocks).
+  const per = venue && venue.lengthStepMinutes === 60 ? 2 : 1;
   useEffect(() => {
     if (!slot) return;
     if (slot.maxBlocks === 0) { setTime(''); return; }
-    setBlocks((b) => Math.max(1, Math.min(b, slot.maxBlocks)));
+    setBlocks((b) => { const c = Math.min(b, slot.maxBlocks); return Math.max(per, c - (c % per)); });
   }, [slot]);
 
   const pickType = (k) => { setType(k); setTime(''); };
@@ -241,9 +243,9 @@ export default function TableBookingCard() {
             <div className="tb-step">
               <h3>4. How long</h3>
               <div className="tb-stepper">
-                <button type="button" aria-label="Shorter" disabled={blocks <= 1} onClick={() => setBlocks((b) => b - 1)}>−</button>
+                <button type="button" aria-label="Shorter" disabled={blocks <= per} onClick={() => setBlocks((b) => b - per)}>−</button>
                 <strong>{lenLabel(blocks * 30)}</strong>
-                <button type="button" aria-label="Longer" disabled={blocks >= maxBlocks} onClick={() => setBlocks((b) => b + 1)}>+</button>
+                <button type="button" aria-label="Longer" disabled={blocks + per > maxBlocks} onClick={() => setBlocks((b) => b + per)}>+</button>
               </div>
             </div>
           )}

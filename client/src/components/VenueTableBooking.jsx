@@ -88,7 +88,7 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
       });
       const r = await tbApi.saveVenueTableBooking(venueId, {
         hours: form.hours, maxMinutes: Number(form.maxMinutes), maxDaysAhead: Number(form.maxDaysAhead), maxActive: Number(form.maxActive),
-        bufferMinutes: Number(form.bufferMinutes), cancelCutoffMinutes: Number(form.cancelCutoffMinutes || 0), notifyEmail: form.notifyEmail || '', tables, policy: form.policy, payNote: form.payNote,
+        bufferMinutes: Number(form.bufferMinutes), cancelCutoffMinutes: Number(form.cancelCutoffMinutes || 0), lengthStepMinutes: Number(form.lengthStepMinutes || 30), notifyEmail: form.notifyEmail || '', tables, policy: form.policy, payNote: form.payNote,
         guest: { enabled: form.guestEnabled, origins: form.guestOrigins, manageUrl: form.guestManageUrl },
       });
       setInfo((i) => ({ ...i, settings: r.settings }));
@@ -181,6 +181,12 @@ export default function VenueTableBooking({ venueId, apiObj, barStaff = false })
               <label className="ll-field">Changeover between bookings
                 <select className="mm-input" value={form.bufferMinutes} onChange={(e) => setForm((f) => ({ ...f, bufferMinutes: e.target.value }))}>
                   {BUFFER_OPTS.map((m) => <option key={m} value={m}>{m === 0 ? 'None' : `${m} min`}</option>)}
+                </select>
+              </label>
+              <label className="ll-field">Booking lengths
+                <select className="mm-input" value={form.lengthStepMinutes ?? 30} onChange={(e) => setForm((f) => ({ ...f, lengthStepMinutes: e.target.value }))}>
+                  <option value={30}>30 minute steps (30 min, 1 hr, 1 hr 30…)</option>
+                  <option value={60}>By the hour (1 hr, 2 hr…)</option>
                 </select>
               </label>
               <label className="ll-field">Customers can move or cancel online until
