@@ -1000,6 +1000,26 @@ export function registerTableBookingRoutes(app, {
     res.json({ day, hours: s.hours[dayOfWeek(day)], enabled: s.enabled, tables, allTables });
   }));
 
+  // Upcoming bookings (today onwards) for the main Venue Manager page (Matt, 2027-01-01).
+  app.get('/api/venue-manager/table-bookings', requireVenueManager, asyncRoute((req, res) => {
+    const { db, venue } = vmVenue(req, req.query.venueId);
+    if (wixSiteIdForVenue(venue)) return res.json({ wixLinked: true, bookings: [] });
+    const s = settingsOf(venue);
+    const today = todayUk(clock());
+    const bookings = activeFor(db, venue.id)
+      .filter((b) => localDay(b.start) >= today)
+      .sort((a, b) => a.start.localeCompare(b.start) || a.tableNumber - b.tableNumber)
+      .map((b) => {
+        const u = b.userId ? db.users.find((x) => x.id === b.userId) : null;
+        let who = b.note || 'Blocked';
+        if (b.kind === 'player') who = u ? `${u.firstName} ${u.lastName}`.trim() : 'Player';
+        else if (b.kind === 'guest') who = b.guest ? b.guest.name : 'Guest';
+        else if (b.kind === 'walkin') who = b.name || 'Walk-in';
+        return { id: b.id, kind: b.kind, who, table: labelFor(s, b.type, b.tableNumber), day: localDay(b.start), startTime: localHM(b.start), endTime: localHM(b.end) };
+      });
+    res.json({ wixLinked: false, enabled: s.enabled, switched: venue.wixBooking === false, bookings });
+  }));
+
   app.post('/api/venue-manager/table-bookings', requireVenueManager, asyncRoute((req, res) => {
     const { venueId, type, tableNumber, start, minutes, kind, name, note, allTables } = req.body || {};
     const { db, venue } = vmVenue(req, venueId);
