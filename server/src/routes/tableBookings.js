@@ -104,7 +104,7 @@ export function registerTableBookingRoutes(app, {
   requireVenueManager,
   assertVenueAccess,
   readDb,
-  writeDb,
+  writeDb: saveDb,
   asyncRoute,
   uuid,
   membershipAt,
@@ -115,8 +115,10 @@ export function registerTableBookingRoutes(app, {
   VENUE_TABLE_TYPES,
   sendMail = realSendMail,
   verifyPassword = realVerifyPassword,
+  onChange = () => {}, // after every save: live updates for the staff bookings card
   now: clock = () => Date.now(),
 }) {
+  const writeDb = (db) => { saveDb(db); onChange(); };
   const typeDef = (key) => VENUE_TABLE_TYPES.find((t) => t.key === key) || null;
 
   function settingsOf(venue) {
@@ -1066,5 +1068,5 @@ export function registerTableBookingRoutes(app, {
     res.json({ ok: true });
   }));
 
-  return { settingsOf, guestHits, memberSessions, loginHits };
+  return { settingsOf, labelFor, emailCustomer, guestHits, memberSessions, loginHits };
 }

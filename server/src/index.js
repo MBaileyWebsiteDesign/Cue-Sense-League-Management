@@ -42,6 +42,7 @@ import { recordAudit } from './services/auditLog.js';
 import { registerPlayerBookingRoutes } from './routes/playerBookings.js';
 import { registerBookAllTablesRoute } from './routes/bookAllTables.js';
 import { registerTableBookingRoutes } from './routes/tableBookings.js';
+import { registerCueBookingsCardRoutes } from './routes/cueBookingsCard.js';
 import { registerVenueFormRoutes } from './routes/venueForms.js';
 import { registerVenueMenuRoutes } from './routes/venueMenu.js';
 import { registerAskTheRefRoutes } from './routes/askTheRef.js';
@@ -2271,6 +2272,27 @@ function wixHookHandler(req, res) {
 app.post('/api/wix/booking-hook/:token', wixHookHandler);
 app.get('/api/wix/booking-hook/:token', wixHookHandler);
 
+// Venues moved off Wix (venue.wixBooking === false): the same Table bookings
+// card, answered from Cue Sense's own bookings. Must stay above the Wix
+// handlers below, which it hands every other venue on to.
+let tableBookingApi = null; // set where registerTableBookingRoutes is called
+const cueBookingsCard = registerCueBookingsCardRoutes(app, {
+  requireVenueManager,
+  assertVenueAccess,
+  readDb,
+  writeDb,
+  uuid,
+  membershipAt,
+  membershipStatusAt,
+  parseLondonLocal,
+  londonLocalString,
+  venueTableCounts,
+  VENUE_TABLE_TYPES,
+  walkinPlayerRequest,
+  applyWalkinPlayer,
+  tableBooking: () => tableBookingApi,
+});
+
 app.get('/api/venue-manager/bookings/stream', requireVenueManager, (req, res, next) => {
   try {
     const { venueId } = req.query;
@@ -3153,7 +3175,8 @@ registerVenueMenuRoutes(app, { requireVenueManager, assertVenueAccess, readDb, w
 registerSocialPostsRoutes(app, { requireVenueManager, assertVenueAccess, readDb, writeDb, recordAudit });
 // Daily jobs pop-up list per venue (Matt, 2026-12-09): see routes/dailyJobs.js. Not in BAR_STAFF_ROUTES.
 registerDailyJobsRoutes(app, { requireVenueManager, assertVenueAccess, readDb, writeDb, asyncRoute, uuid, recordAudit });
-registerTableBookingRoutes(app, {
+tableBookingApi = registerTableBookingRoutes(app, {
+  onChange: cueBookingsCard.notify,
   requireAuth,
   requireVenueManager,
   assertVenueAccess,

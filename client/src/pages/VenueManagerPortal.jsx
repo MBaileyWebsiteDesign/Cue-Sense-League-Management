@@ -650,6 +650,7 @@ function WalkinForm({ venueId, onDone, onClose, initialPlayer = null }) {
   const [lengths, setLengths] = useState([60, 120, 180]);
   const [tableId, setTableId] = useState('');
   const [openingHours, setOpeningHours] = useState(DEFAULT_OPENING_HOURS);
+  const [ownHours, setOwnHours] = useState(false); // hours come from the venue's Cue Sense settings
   const [startOpts, setStartOpts] = useState(() => walkinStartOptions());
   const [start, setStart] = useState(() => (startOpts[0] ? startOpts[0].value : ''));
   const [day, setDay] = useState(() => (startOpts[0] ? startOpts[0].day : ''));
@@ -683,6 +684,7 @@ function WalkinForm({ venueId, onDone, onClose, initialPlayer = null }) {
     api.getWalkinTables(venueId)
       .then((d) => {
         setTables(d.tables || []);
+        setOwnHours(d.system === 'cuesense');
         if (Array.isArray(d.lengths) && d.lengths.length) setLengths(d.lengths);
         if (Array.isArray(d.openingHours) && d.openingHours.length === 7) {
           setOpeningHours(d.openingHours);
@@ -750,7 +752,9 @@ function WalkinForm({ venueId, onDone, onClose, initialPlayer = null }) {
           </select>
         </label>
       </div>
-      <span className="vm-wi-hours">Open Mon–Sat 11:00–midnight, Sun 11:00–22:00. Games must finish by closing.</span>
+      <span className="vm-wi-hours">{ownHours && start
+        ? `Open ${hmLabel(walkinSlotInfo(start, openingHours).open)}–${hmLabel(walkinSlotInfo(start, openingHours).close)} that day. Games must finish by closing.`
+        : 'Open Mon–Sat 11:00–midnight, Sun 11:00–22:00. Games must finish by closing.'}</span>
       <div className="vm-wi-field">
         <span>How long</span>
         <div className="vm-wi-lengths" role="group" aria-label="How long">
@@ -819,6 +823,7 @@ function WalkinForm({ venueId, onDone, onClose, initialPlayer = null }) {
 // ticked table is genuinely free (opening hours minus the bookings and
 // blocks already on those tables, read fresh from Wix by the server).
 const BOOK_ALL_EXCLUDE_RE = /\b(8[\s-]?ball|chinese)\b/i;
+const blockByDefault = (t) => t.type !== 'bar' && !BOOK_ALL_EXCLUDE_RE.test(t.name);
 // Blocks (unlike walk-in bookings) can go two weeks ahead.
 const BLOCK_DAYS_AHEAD = 14;
 
@@ -848,8 +853,10 @@ function BookTablesForm({ venueId, timed, onDone, onClose }) {
           setStartOpts(walkinStartOptions(d.openingHours, BLOCK_DAYS_AHEAD));
         }
         if (Array.isArray(d.tables)) {
-          setTables(d.tables);
-          setPicked(d.tables.filter((t) => !BOOK_ALL_EXCLUDE_RE.test(t.name)).map((t) => t.id));
+          // Only tables customers can book online are worth blocking.
+          const list = d.tables.filter((t) => t.bookable !== false);
+          setTables(list);
+          setPicked(list.filter(blockByDefault).map((t) => t.id));
         }
       })
       .catch(() => {});
@@ -951,7 +958,7 @@ function BookTablesForm({ venueId, timed, onDone, onClose }) {
         </div>
         <div className="vm-wi-quick">
           <button type="button" className="btn vm-wi-quick-btn" disabled={saving} onClick={() => setPicked(tables.map((t) => t.id))}>All</button>
-          <button type="button" className="btn vm-wi-quick-btn" disabled={saving} onClick={() => setPicked(tables.filter((t) => !BOOK_ALL_EXCLUDE_RE.test(t.name)).map((t) => t.id))}>All except 8 Ball / Chinese</button>
+          <button type="button" className="btn vm-wi-quick-btn" disabled={saving} onClick={() => setPicked(tables.filter(blockByDefault).map((t) => t.id))}>{tables.some((t) => t.type === 'bar') ? 'All except 8 Ball / Chinese and bar tables' : 'All except 8 Ball / Chinese'}</button>
           <button type="button" className="btn vm-wi-quick-btn" disabled={saving} onClick={() => setPicked([])}>None</button>
         </div>
       </div>
@@ -1036,6 +1043,7 @@ function BookingsCard({ venueId }) {
   const [armedCancel, setArmedCancel] = useState(null); // booking id waiting for a second tap
   const [cancelling, setCancelling] = useState(null);
   const [payBusy, setPayBusy] = useState(null); // booking id whose Paid mark is being saved
+  const cueSense = !!data && data.system === 'cuesense'; // moved off Wix: Cue Sense's own bookings
 
   // Two taps to cancel a walk-in: the first arms the button for 5 seconds.
   useEffect(() => {
@@ -1055,7 +1063,7 @@ function BookingsCard({ venueId }) {
           ? `Block on ${b.table} removed - the table is free to book online again.`
           : b.walkIn
             ? `Walk-in on ${b.table} at ${ukTime(b.start)} cancelled - the table is free to book online again.`
-            : `${b.customerName || 'Booking'} on ${b.table} at ${ukTime(b.start)} cancelled${r && r.notified ? ' - Wix will let the customer know' : ''}. The table is free to book online again.`);
+            : `${b.customerName || 'Booking'} on ${b.table} at ${ukTime(b.start)} cancelled${r && r.notified ? (cueSense ? ' - we’ve emailed the customer' : ' - Wix will let the customer know') : ''}. The table is free to book online again.`);
         return api.getVenueBookings(venueId).then(setData);
       })
       .catch((e) => setError(e.message))
@@ -1206,6 +1214,7 @@ function BookingsCard({ venueId }) {
         {data && data.warning && <p className="error vm-small">{data.warning} Showing the last list that loaded.</p>}
         {error && <p className="error">{error}</p>}
         {notice && <p className="vm-wi-notice" role="status">{notice}</p>}
+        {cueSense && !data.enabled && <p className="muted vm-small">Table booking is switched off, so customers can’t book. A venue manager can switch it on in Venue Summary.</p>}
         {data && data.walkIns && data.configured !== false && !data.error && (
           walkinOpen ? (
             <WalkinForm
@@ -1324,6 +1333,7 @@ function BookingsCard({ venueId }) {
                       <span className="vm-bk-main">
                         <strong>{b.table}</strong>
                         <span>{b.customerName || 'No name given'}</span>
+                        {b.phone && <a className="vm-small" href={`tel:${String(b.phone).replace(/[^\d+]/g, '')}`}>{b.phone}</a>}
                       </span>
                       <span className="vm-bk-chips">
                         {b.status !== 'CONFIRMED' && <span className={`status ${st.cls}`}>{st.label}</span>}
@@ -1367,7 +1377,7 @@ function BookingsCard({ venueId }) {
                         )}
                       </span>
                       {armedCancel === b.id && !b.walkIn && !b.blocked && (
-                        <span className="vm-bk-cancel-hint">Wix will email/text {b.customerName || 'the customer'} to say it's cancelled.</span>
+                        <span className="vm-bk-cancel-hint">{cueSense ? `We'll email ${b.customerName || 'the customer'} to say it's cancelled.` : `Wix will email/text ${b.customerName || 'the customer'} to say it's cancelled.`}</span>
                       )}
                     </li>
                   );
