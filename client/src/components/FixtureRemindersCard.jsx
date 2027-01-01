@@ -47,12 +47,17 @@ export default function FixtureRemindersCard({ league, isAdmin, setError }) {
         </button>
       </div>
       <p className="muted">
-        <strong>{data.enabled ? 'On.' : 'Off.'}</strong> Every two weeks, players with a game overdue or due in the next 14 days get an email with a link to message their opponent.
+        <strong>{data.enabled ? 'On.' : 'Off.'}</strong> Every two weeks, players with an overdue game get an email (dated games from 14 days before, undated games from 14 days after release) with a link to message their opponent.
       </p>
       <p className="muted">
         Due now: {data.gamesDue} game(s), {data.playersDue} player(s). Only released rounds count.
-        {data.undatedGames > 0 && ` ${data.undatedGames} released game(s) have no date, so no reminder is sent for them.`}
+        {data.waitingGames > 0 && ` ${data.waitingGames} more game(s) with no date start counting from ${new Date(`${data.nextDueDate}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`}
       </p>
+      {data.venueName && (
+        <p className={data.venueOn ? 'muted' : 'error'}>
+          {data.venueOn ? `Venue switch for ${data.venueName}: on.` : `Venue switch for ${data.venueName} is off, so nothing is sent. Turn it on in the Venue Manager Portal, under Venue Summary.`}
+        </p>
+      )}
       {data.lastSentAt && (
         <p className="muted">Last email {new Date(data.lastSentAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. Players emailed so far: {data.playersEmailed}.</p>
       )}

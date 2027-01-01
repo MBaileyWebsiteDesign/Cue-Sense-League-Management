@@ -223,6 +223,8 @@ const networkApi = {
     request(`/venue-manager/venues/${encodeURIComponent(venueId)}/expiry-emails`, { method: 'POST', body: JSON.stringify({ enabled }) }),
   setVenueExpiredEmails: (venueId, enabled) =>
     request(`/venue-manager/venues/${encodeURIComponent(venueId)}/expired-emails`, { method: 'POST', body: JSON.stringify({ enabled }) }),
+  setVenueFixtureReminders: (venueId, enabled) =>
+    request(`/venue-manager/venues/${encodeURIComponent(venueId)}/fixture-reminders`, { method: 'POST', body: JSON.stringify({ enabled }) }),
   setVenueMembership: (venueId, enabled) =>
     request(`/venue-manager/venues/${encodeURIComponent(venueId)}/membership`, { method: 'POST', body: JSON.stringify({ enabled }) }),
   setVenueTableCounts: (venueId, tableCounts) =>

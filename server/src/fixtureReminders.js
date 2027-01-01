@@ -3,8 +3,11 @@
 //  - Per league switch: league.fixtureReminders.enabled, off by default. Overall
 //    Admins and that league's League Managers can change it. It can't be switched
 //    on until an Overall Admin has sent the test email on this app.
-//  - A game is "due" when it is unplayed, in a round released to players, and its
-//    date has passed or falls in the next 14 days. Undated games never count.
+//  - The venue has its own switch too (venue.fixtureRemindersEnabled): for a league
+//    linked to a venue, BOTH must be on. A league with no venue only needs its own.
+//  - A game is "due" when it is unplayed and in a round released to players, and
+//    either its date has passed or falls in the next 14 days, or (no date) its round
+//    was released 14 or more days ago. Release times: division.roundReleasedAt.
 //  - Each player gets at most one email (plus a push, if they turned push on) per
 //    league every 14 days, and only while they have a due game.
 //  - The Fly.io machine sleeps when idle, so the job checks shortly after start-up
@@ -37,7 +40,41 @@ function sendingAllowedHere() {
   return !!app && !/staging/i.test(app);
 }
 
-const isOn = (league) => !!league && !league.isAdHocPool && league.fixtureReminders?.enabled === true;
+const venueOf = (db, league) => (league.venueId ? (db.venues || []).find((v) => v.id === league.venueId) : null);
+const venueOn = (db, league) => !league.venueId || venueOf(db, league)?.fixtureRemindersEnabled === true;
+const leagueOn = (league) => !!league && !league.isAdHocPool && league.fixtureReminders?.enabled === true;
+const isOn = (db, league) => leagueOn(league) && venueOn(db, league);
+
+// Keeps division.roundReleasedAt in step with division.visibleRounds: stamps newly
+// released rounds and forgets hidden ones. Returns true if anything changed.
+export function syncReleaseStamps(division, at = new Date().toISOString()) {
+  const visible = Array.isArray(division.visibleRounds) ? division.visibleRounds : [];
+  const stamps = division.roundReleasedAt || {};
+  let changed = false;
+  for (const r of visible) if (!stamps[r]) { stamps[r] = at; changed = true; }
+  for (const r of Object.keys(stamps)) if (!visible.includes(Number(r))) { delete stamps[r]; changed = true; }
+  if (changed) division.roundReleasedAt = stamps;
+  return changed;
+}
+
+// Rounds released before stamping existed: use the audit log's release entry if it
+// is still there (the log is capped), otherwise count from now.
+export function backfillReleaseStamps(db, now = new Date()) {
+  let changed = false;
+  for (const division of db.divisions) {
+    for (const r of division.visibleRounds || []) {
+      if (division.roundReleasedAt?.[r]) continue;
+      const entry = (db.auditLog || [])
+        .filter((a) => a.action === 'division.round_release' && a.targetId === division.id && String(a.details || '').startsWith(`Round ${r} released`))
+        .map((a) => a.at).sort().pop();
+      if (!entry) continue;
+      division.roundReleasedAt = { ...(division.roundReleasedAt || {}), [r]: entry };
+      changed = true;
+    }
+    if (syncReleaseStamps(division, now.toISOString())) changed = true;
+  }
+  return changed;
+}
 
 // The two sides of a fixture as lists of player ids.
 function sides(db, division, f) {
@@ -67,7 +104,19 @@ function openGames(db, leagueIds, isRoundVisible) {
   return out;
 }
 
-const isDue = (f, today) => !!f.scheduledDate && dayNumber(f.scheduledDate) - dayNumber(today) <= WINDOW_DAYS;
+const addDays = (iso, n) => new Date((dayNumber(iso) + n) * 86400000).toISOString().slice(0, 10);
+// The date a game counts as due: its own date, else 14 days after its round was released.
+function dueDate(f, division) {
+  if (f.scheduledDate) return f.scheduledDate;
+  const released = division.roundReleasedAt?.[f.round];
+  return released ? addDays(ukDate(new Date(released)), WINDOW_DAYS) : null;
+}
+// Dated games are flagged up to 14 days ahead; undated ones only once the 14 days are up.
+function isDue(f, division, today) {
+  const date = dueDate(f, division);
+  if (!date) return false;
+  return dayNumber(date) - dayNumber(today) <= (f.scheduledDate ? WINDOW_DAYS : 0);
+}
 
 // Team match: once the player has been nominated and all their legs are in, they're done.
 function playerStillToPlay(f, playerId) {
@@ -83,7 +132,8 @@ function dueByPlayer(db, leagueIds, isRoundVisible, today) {
   const playerName = (id) => db.players.find((p) => p.id === id)?.name || 'Player';
   const out = new Map();
   for (const { f, division, home, away } of openGames(db, leagueIds, isRoundVisible)) {
-    if (!isDue(f, today)) continue;
+    if (!isDue(f, division, today)) continue;
+    const date = dueDate(f, division);
     for (const [mine, theirs] of [[home, away], [away, home]]) {
       for (const playerId of mine) {
         if (!playerStillToPlay(f, playerId)) continue;
@@ -110,8 +160,9 @@ function dueByPlayer(db, leagueIds, isRoundVisible, today) {
           leagueName: leagues.get(f.leagueId)?.name || 'League',
           divisionName: division.name,
           round: f.round,
-          date: f.scheduledDate,
-          overdue: f.scheduledDate < today,
+          date,
+          overdue: !f.scheduledDate || date < today,
+          undated: !f.scheduledDate,
           opponentName: f.legs ? (db.teams.find((t) => t.id === teamId)?.name || 'Team') : opponents.map((o) => o.name).join(' & '),
           opponents,
         });
@@ -122,7 +173,7 @@ function dueByPlayer(db, leagueIds, isRoundVisible, today) {
   return out;
 }
 
-const enabledLeagueIds = (db) => new Set(db.leagues.filter(isOn).map((l) => l.id));
+const enabledLeagueIds = (db) => new Set(db.leagues.filter((l) => isOn(db, l)).map((l) => l.id));
 
 export function dueGamesForUser(db, user, isRoundVisible, now = new Date()) {
   if (!user?.playerId) return [];
@@ -136,7 +187,7 @@ export function fixtureReminderEmail({ firstName, leagueName, games }) {
   const many = games.length > 1;
   const subject = `${leagueName}: you have ${many ? `${games.length} games` : 'a game'} to play`;
   const chat = (o) => `${base}/messages/${o.userId}`;
-  const when = (g) => `${g.overdue ? 'was due' : 'due'} ${niceDate(g.date)}`;
+  const when = (g) => `${g.undated ? 'overdue since' : g.overdue ? 'was due' : 'due'} ${niceDate(g.date)}`;
   const text = [
     `Hi ${firstName || 'there'},`,
     '',
@@ -190,7 +241,7 @@ export async function runFixtureRemindersOnce(deps, now = new Date()) {
         const db = readDb();
         const league = db.leagues.find((l) => l.id === leagueId);
         const user = db.users.find((u) => u.playerId === playerId);
-        if (!isOn(league) || !user || user.status === 'suspended') continue;
+        if (!isOn(db, league) || !user || user.status === 'suspended') continue;
         const games = dueByPlayer(db, new Set([leagueId]), isRoundVisible, today).get(playerId);
         if (!games) continue;
         db.fixtureReminderLog = db.fixtureReminderLog || [];
@@ -247,12 +298,37 @@ export async function runFixtureRemindersOnce(deps, now = new Date()) {
 }
 
 export function registerFixtureReminders(app, deps) {
-  const { requireAuth, requireAdmin, requireAnyAdmin, assertLeagueAccess, asyncRoute, ApiError, readDb, writeDb, sendMail, isRoundVisible, recordAudit } = deps;
+  const { requireAuth, requireAdmin, requireAnyAdmin, requireVenueManager, assertLeagueAccess, assertVenueAccess, asyncRoute, ApiError, readDb, writeDb, sendMail, isRoundVisible, recordAudit } = deps;
+
+  const startup = readDb();
+  if (backfillReleaseStamps(startup)) writeDb(startup);
+
+  app.post('/api/venue-manager/venues/:id/fixture-reminders', requireVenueManager, asyncRoute((req, res) => {
+    const { enabled } = req.body || {};
+    if (typeof enabled !== 'boolean') throw new ApiError(400, 'enabled must be true or false');
+    const db = readDb();
+    const venue = db.venues.find((v) => v.id === req.params.id);
+    if (!venue) throw new ApiError(404, 'Venue not found');
+    assertVenueAccess(req, venue);
+    venue.fixtureRemindersEnabled = enabled;
+    recordAudit(db, { actor: req.adminSession.label, action: 'venue.fixtureReminders', targetType: 'venue', targetId: venue.id, details: `Turned game reminder emails ${enabled ? 'on' : 'off'} for "${venue.name}"` });
+    writeDb(db);
+    res.json({ fixtureRemindersEnabled: enabled });
+  }));
 
   const findLeague = (db, id) => {
     const league = db.leagues.find((l) => l.id === id);
     if (!league || league.isAdHocPool) throw new ApiError(404, 'League not found');
     return league;
+  };
+
+  // Released games with no date that are still inside their 14 days.
+  const waiting = (db, ids) => {
+    const today = ukDate(new Date());
+    const dates = openGames(db, ids, isRoundVisible)
+      .filter((g) => !g.f.scheduledDate && !isDue(g.f, g.division, today))
+      .map((g) => dueDate(g.f, g.division)).filter(Boolean).sort();
+    return { waitingGames: dates.length, nextDueDate: dates[0] || null };
   };
 
   const status = (db, league) => {
@@ -261,13 +337,15 @@ export function registerFixtureReminders(app, deps) {
     const games = new Set([...due.values()].flat().map((g) => g.fixtureId));
     const sent = (db.fixtureReminderLog || []).filter((r) => r.leagueId === league.id && r.emailedAt);
     return {
-      enabled: isOn(league),
+      enabled: leagueOn(league),
+      venueName: venueOf(db, league)?.name || null,
+      venueOn: venueOn(db, league),
       tested: !!db.fixtureReminderTestedAt,
       testRecipient: TEST_RECIPIENT,
       sendsHere: sendingAllowedHere(),
       playersDue: due.size,
       gamesDue: games.size,
-      undatedGames: openGames(db, ids, isRoundVisible).filter((g) => !g.f.scheduledDate).length,
+      ...waiting(db, ids),
       playersEmailed: sent.length,
       lastSentAt: sent.map((r) => r.emailedAt).sort().pop() || null,
     };
