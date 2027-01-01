@@ -145,6 +145,7 @@ const networkApi = {
     request(`/venue-manager/venues/${encodeURIComponent(venueId)}/table-booking`, { method: 'POST', body: JSON.stringify(body) }),
   getVenueTableDay: (venueId, day) =>
     request(`/venue-manager/table-booking/day?venueId=${encodeURIComponent(venueId)}&day=${encodeURIComponent(day)}`),
+  getVenueUpcomingTableBookings: (venueId) => request(`/venue-manager/table-bookings?venueId=${encodeURIComponent(venueId)}`),
   addVenueTableBooking: (body) => request('/venue-manager/table-bookings', { method: 'POST', body: JSON.stringify(body) }),
   cancelVenueTableBooking: (id) => request(`/venue-manager/table-bookings/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
   // Venue food, drink, stock and offers - server/src/routes/venueMenu.js

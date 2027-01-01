@@ -5,6 +5,7 @@ import { useSetBreadcrumbs } from '../BreadcrumbContext.jsx';
 import { api } from '../api.js';
 import VenueTableCounts from '../components/VenueTableCounts.jsx';
 import VenueTableBooking from '../components/VenueTableBooking.jsx';
+import UpcomingTableBookings from '../components/UpcomingTableBookings.jsx';
 import VenueWebsiteMessages from '../components/VenueWebsiteMessages.jsx';
 import VenueMenu from '../components/VenueMenu.jsx';
 import OnOffFlag from '../components/OnOffFlag.jsx';
@@ -1163,8 +1164,8 @@ function BookingsCard({ venueId }) {
     };
   }, [venueId, liveOk]);
 
-  // Venues with no Wix site linked don't get the card at all.
-  if (data && data.linked === false) return null;
+  // Venues with no Wix site linked show their Cue Sense table bookings instead.
+  if (data && data.linked === false) return <UpcomingTableBookings venueId={venueId} />;
 
   const bookings = (data && data.bookings) || [];
   const groups = [];
