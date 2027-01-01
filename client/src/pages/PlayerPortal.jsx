@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
+import DueGamesCard from '../components/DueGamesCard.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { useSetBreadcrumbs } from '../BreadcrumbContext.jsx';
 import { FormStrip, WinRing, ResultBadge, Chevron, formatFixtureDate } from '../components/StatsUI.jsx';
@@ -1242,6 +1243,7 @@ export default function PlayerPortal() {
       <QuickActions showReports={isAdmin || isLeagueManager} />
 
       {fixturesError && <p className="error">{fixturesError}</p>}
+      <DueGamesCard />
       <NextMatch fixtures={fixtures} />
       <RecentResults fixtures={fixtures} profile={profile} />
       <MyLeagues leagues={leagues} playerId={user.playerId} />
