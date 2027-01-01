@@ -47,6 +47,7 @@ import { registerVenueMenuRoutes } from './routes/venueMenu.js';
 import { registerAskTheRefRoutes } from './routes/askTheRef.js';
 import { registerVenueEmailTestRoute, startMembershipExpiryEmailJob, expiryEmailSentAt, expiredEmailSentAt } from './venueEmails.js';
 import { registerLeaguePaymentEmailRoutes } from './leaguePaymentEmail.js';
+import { registerFixtureReminders, startFixtureReminderJob, dueGamesForUser } from './fixtureReminders.js';
 import { registerTopSpinSingleLeagueRoute } from './routes/registerTopSpinSingleLeague.js';
 import { registerSocialPostsRoutes } from './routes/socialPosts.js';
 import { registerDailyJobsRoutes } from './routes/dailyJobs.js';
@@ -344,6 +345,9 @@ registerVenueEmailTestRoute(app, { requireAdmin, asyncRoute, sendMail, getMailLo
 startMembershipExpiryEmailJob({ readDb, writeDb, sendMail, membershipAt, canEmail, recordAudit });
 // League entry-fee payment request email (bank details, test send, email unpaid players) - see leaguePaymentEmail.js.
 registerLeaguePaymentEmailRoutes(app, { requireAnyAdmin, assertLeagueAccess, asyncRoute, ApiError, readDb, writeDb, sendMail, canEmail, recordAudit });
+// Fortnightly "games to play" reminders, per league (see fixtureReminders.js).
+registerFixtureReminders(app, { requireAuth, requireAdmin, requireAnyAdmin, assertLeagueAccess, asyncRoute, ApiError, readDb, writeDb, sendMail, isRoundVisible, recordAudit });
+startFixtureReminderJob({ readDb, writeDb, sendMail, canEmail, pushToUser, badgeCountFor: (db, u) => notificationCounts(db, u).total, isRoundVisible, recordAudit });
 // Top Spin + Top Spin Singles League sign-up link (Matt, 2026-10-27) - see routes/registerTopSpinSingleLeague.js.
 registerTopSpinSingleLeagueRoute(app, {
   asyncRoute, ApiError, readDb, writeDb, uuid, verifyPassword, hashPassword, createSessionToken, publicUser,
@@ -11809,7 +11813,8 @@ function notificationCounts(db, user) {
     (m) => m.toUserId === user.id && !m.readAt && !m.suppressed && !blocked.has(m.fromUserId)
   ).length;
   const confirmations = pendingConfirmationsFor(db, user).length;
-  return { messages, confirmations, total: messages + confirmations };
+  const games = dueGamesForUser(db, user, isRoundVisible).length;
+  return { messages, confirmations, games, total: messages + confirmations + games };
 }
 
 // Fire-and-forget: never lets a push problem affect the request that caused it.

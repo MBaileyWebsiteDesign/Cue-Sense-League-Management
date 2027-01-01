@@ -786,6 +786,11 @@ const networkApi = {
   // static demo build (demoApi), so callers use optional chaining on
   // api.getMessageSummary where the demo build must not break.
   getMessageSummary: () => request('/messages/summary'),
+  // Fortnightly game reminders (not in demoApi - callers check they exist).
+  getMyDueGames: () => request('/players/me/due-games'),
+  getFixtureReminders: (leagueId) => request(`/leagues/${leagueId}/fixture-reminders`),
+  setFixtureReminders: (leagueId, enabled) => request(`/leagues/${leagueId}/fixture-reminders`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  testFixtureReminder: (leagueId) => request(`/leagues/${leagueId}/fixture-reminders/test`, { method: 'POST', body: JSON.stringify({}) }),
   // Push notifications + app-icon badge (not in demoApi - callers check they exist).
   getNotificationSummary: () => request('/notifications/summary'),
   getPushConfig: () => request('/push/config'),

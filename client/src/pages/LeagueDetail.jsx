@@ -5,6 +5,7 @@ import { useAuth } from '../AuthContext.jsx';
 import { useSetBreadcrumbs } from '../BreadcrumbContext.jsx';
 import { divisionFormat, sortDivisionsPremierFirst } from '../divisionDisplay.js';
 import AutoDivisionsWizard from '../components/AutoDivisionsWizard.jsx';
+import FixtureRemindersCard from '../components/FixtureRemindersCard.jsx';
 import LeagueScoringFields, { scoringToForm, validateScoringForm, scoringFormToPayload, scoringSummary } from '../components/LeagueScoringFields.jsx';
 
 // Named physical tables for this league - see server/src/index.js's
@@ -952,6 +953,8 @@ export default function LeagueDetail() {
       {canManage && <ScoringPanel league={league} onChange={load} setError={setError} />}
 
       {canManage && <PaymentsPanel league={league} onChange={load} setError={setError} />}
+
+      {canManage && <FixtureRemindersCard league={league} isAdmin={isAdmin} setError={setError} />}
 
       {canManage && (
         <ManageLeaguePanel
