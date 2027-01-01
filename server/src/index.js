@@ -47,7 +47,7 @@ import { registerVenueMenuRoutes } from './routes/venueMenu.js';
 import { registerAskTheRefRoutes } from './routes/askTheRef.js';
 import { registerVenueEmailTestRoute, startMembershipExpiryEmailJob, expiryEmailSentAt, expiredEmailSentAt } from './venueEmails.js';
 import { registerLeaguePaymentEmailRoutes } from './leaguePaymentEmail.js';
-import { registerFixtureReminders, startFixtureReminderJob, dueGamesForUser } from './fixtureReminders.js';
+import { registerFixtureReminders, startFixtureReminderJob, dueGamesForUser, syncReleaseStamps } from './fixtureReminders.js';
 import { registerTopSpinSingleLeagueRoute } from './routes/registerTopSpinSingleLeague.js';
 import { registerSocialPostsRoutes } from './routes/socialPosts.js';
 import { registerDailyJobsRoutes } from './routes/dailyJobs.js';
@@ -346,7 +346,7 @@ startMembershipExpiryEmailJob({ readDb, writeDb, sendMail, membershipAt, canEmai
 // League entry-fee payment request email (bank details, test send, email unpaid players) - see leaguePaymentEmail.js.
 registerLeaguePaymentEmailRoutes(app, { requireAnyAdmin, assertLeagueAccess, asyncRoute, ApiError, readDb, writeDb, sendMail, canEmail, recordAudit });
 // Fortnightly "games to play" reminders, per league (see fixtureReminders.js).
-registerFixtureReminders(app, { requireAuth, requireAdmin, requireAnyAdmin, assertLeagueAccess, asyncRoute, ApiError, readDb, writeDb, sendMail, isRoundVisible, recordAudit });
+registerFixtureReminders(app, { requireAuth, requireAdmin, requireAnyAdmin, requireVenueManager, assertVenueAccess, assertLeagueAccess, asyncRoute, ApiError, readDb, writeDb, sendMail, isRoundVisible, recordAudit });
 startFixtureReminderJob({ readDb, writeDb, sendMail, canEmail, pushToUser, badgeCountFor: (db, u) => notificationCounts(db, u).total, isRoundVisible, recordAudit });
 // Top Spin + Top Spin Singles League sign-up link (Matt, 2026-10-27) - see routes/registerTopSpinSingleLeague.js.
 registerTopSpinSingleLeagueRoute(app, {
@@ -7467,6 +7467,7 @@ function appendAdaptiveRound(db, league, division, fixtures) {
     if (!Array.isArray(division.visibleRounds)) division.visibleRounds = [];
     if (!division.visibleRounds.includes(roundNo)) {
       division.visibleRounds = [...division.visibleRounds, roundNo].sort((a, b) => a - b);
+      syncReleaseStamps(division);
     }
   }
 
@@ -8218,6 +8219,7 @@ app.post('/api/divisions/:id/seed-from-groups', requireAnyAdmin, asyncRoute((req
 function markAllRoundsVisible(db, division) {
   const rounds = new Set(db.fixtures.filter((f) => f.divisionId === division.id).map((f) => f.round));
   division.visibleRounds = Array.from(rounds).sort((a, b) => a - b);
+  syncReleaseStamps(division);
 }
 
 app.post('/api/divisions/:id/generate-fixtures', asyncRoute((req, res) => {
@@ -8323,6 +8325,7 @@ app.post('/api/divisions/:id/rounds/:round/visibility', requireAnyAdmin, asyncRo
   } else {
     division.visibleRounds = division.visibleRounds.filter((r) => r !== round);
   }
+  syncReleaseStamps(division);
   recordAudit(db, {
     actor: req.adminSession.label,
     action: visible ? 'division.round_release' : 'division.round_hide',
@@ -8346,6 +8349,7 @@ app.post('/api/divisions/:id/hide-all-rounds', requireAnyAdmin, asyncRoute((req,
   assertLeagueAccess(req, league);
   const hadVisibleRounds = Array.isArray(division.visibleRounds) && division.visibleRounds.length > 0;
   division.visibleRounds = [];
+  syncReleaseStamps(division);
   if (hadVisibleRounds) {
     recordAudit(db, {
       actor: req.adminSession.label,

@@ -1639,6 +1639,8 @@ function JoinRequestsCard({ refreshTick = 0, venue, onApproved, onMembershipChan
   const [savingExpiry, setSavingExpiry] = useState(false);
   const [expiredOn, setExpiredOn] = useState(venue.expiredEmailsEnabled === true);
   const [savingExpired, setSavingExpired] = useState(false);
+  const [gamesOn, setGamesOn] = useState(venue.fixtureRemindersEnabled === true);
+  const [savingGames, setSavingGames] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -1707,6 +1709,20 @@ function JoinRequestsCard({ refreshTick = 0, venue, onApproved, onMembershipChan
     }
   };
 
+  const changeGames = async (next) => {
+    setSavingGames(true);
+    setError('');
+    setNotice('');
+    try {
+      const r = await api.setVenueFixtureReminders(venueId, next);
+      setGamesOn(r.fixtureRemindersEnabled === true);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSavingGames(false);
+    }
+  };
+
   const decide = async (r, decision) => {
     setBusyId(r.id);
     setError('');
@@ -1746,6 +1762,7 @@ function JoinRequestsCard({ refreshTick = 0, venue, onApproved, onMembershipChan
             <OnOffFlag label="Email players 5 days before it ends" checked={expiryOn} disabled={savingExpiry} onChange={(e) => changeExpiry(e.target.checked)} />
             <OnOffFlag label="Email players when it has expired" checked={expiredOn} disabled={savingExpired} onChange={(e) => changeExpired(e.target.checked)} />
           </>)}
+          {api.setVenueFixtureReminders && <OnOffFlag label="Email league players about games to play" checked={gamesOn} disabled={savingGames} onChange={(e) => changeGames(e.target.checked)} />}
         </div>
         {!membershipOn && <p className="muted vm-small" style={{ margin: '0 0 8px' }}>Memberships are off here: dates, renewals and expiry emails are hidden, and players are simply registered.</p>}
         {error && <p className="error">{error}</p>}
